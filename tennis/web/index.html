@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tennis tracker · CV Projects</title>
+<meta name="description" content="One 3.45M-parameter network tracks the ball, both players and the court in broadcast tennis video at about 200 frames per second.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<nav class="top"><div class="top-in">
+  <a class="home" href="/">CV Projects</a><span class="sp"></span>
+  <a href="#video">Video</a><a href="#how">How it works</a><a class="hide-sm" href="#papers">Papers</a>
+  <span class="nav-sep"></span><a class="ext" href="https://github.com/avbiswas/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a><a class="ext" href="https://www.youtube.com/@avb_fj" target="_blank" rel="noopener">YouTube</a>
+</div></nav>
+
+<main class="wrap">
+<article>
+<header class="hero prose">
+  <h1>Tennis tracker</h1>
+  <p class="lede">Broadcast tennis video goes in. The ball, both players and the 14 court keypoints come out, plus a top-down minimap and markers for racket hits.
+  One small network does all three tasks.</p>
+  <p class="status-line">Model: TennisNet-lite, 3.45M parameters · about 5 ms per frame (≈200 fps) on an M2 Max laptop</p>
+</header>
+
+<section class="demo" id="video">
+  <h2 class="demo-title">Result on a match the model never saw</h2>
+  <p class="sub">Test match <code>game10</code>. Left: detections on the video. Right: the top-down minimap.</p>
+  <video src="/r2/tennis-tracker/demo.mp4" controls muted playsinline preload="metadata" poster="/r2/tennis-tracker/card.png"></video>
+</section>
+
+<div class="prose"><h2 id="how">How it works</h2></div>
+<div class="prose"><p>Broadcast tennis video goes in. The ball, both players and the 14 court keypoints come out, plus a top-down minimap. One small network does all three tasks at about 200 frames per second.</p>
+<h3>The model</h3>
+<ol class="steps">
+  <li><b>Input.</b> 3 consecutive grayscale frames are stacked as channels, so the moving ball is visible in one input.</li>
+  <li><b>Encoder.</b> A ResNet-18 without its last stage (that stage has most of the weights, and heatmaps need fine detail).</li>
+  <li><b>Decoder.</b> A U-Net decoder brings the features back to half the input size.</li>
+  <li><b>Output.</b> 16 heatmaps (1 ball, 14 court points, 1 player center) plus the width and height of each player box.</li>
+</ol></div>
+<figure class="wide">
+<svg class="diagram" viewBox="0 0 980 330" role="img" aria-label="Three grayscale frames stacked as channels go into a cut ResNet-18 encoder and a U-Net decoder. Heads output a ball heatmap, 14 court heatmaps and a player heatmap with box sizes. Decoding gives the ball position, court points with a homography to a minimap, and player boxes.">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8d929c"/></marker></defs>
+  <g text-anchor="middle">
+  <rect class="box data" x="20" y="60" width="120" height="40" rx="8"/><text x="80" y="85">frame t</text>
+  <rect class="box data" x="20" y="110" width="120" height="40" rx="8"/><text x="80" y="135">frame t−1</text>
+  <rect class="box data" x="20" y="160" width="120" height="40" rx="8"/><text x="80" y="185">frame t−2</text>
+  <text class="sm" x="80" y="222">grayscale, 512 × 288</text><text class="sm" x="80" y="238">stacked as 3 channels</text>
+  <rect class="grp" x="175" y="40" width="300" height="190" rx="12"/><text class="sm" x="325" y="58">TennisNet-lite · 3.45M params</text>
+  <rect class="box model" x="190" y="72" width="130" height="140" rx="8"/><text x="255" y="130">ResNet-18</text><text class="sm" x="255" y="148">stem + layers 1–3</text><text class="sm" x="255" y="164">(layer 4 removed)</text>
+  <rect class="box model" x="335" y="72" width="125" height="140" rx="8"/><text x="397" y="130">U-Net decoder</text><text class="sm" x="397" y="148">skip connections</text><text class="sm" x="397" y="164">output at 1/2 size</text>
+  <path class="arr" d="M140,130 L188,138"/><path class="arr" d="M320,142 L333,142"/>
+  <rect class="box out" x="520" y="40" width="180" height="50" rx="8"/><text x="610" y="62">1 ball heatmap</text><text class="sm" x="610" y="78">256 × 144</text>
+  <rect class="box out" x="520" y="115" width="180" height="50" rx="8"/><text x="610" y="137">14 court heatmaps</text><text class="sm" x="610" y="153">one per keypoint</text>
+  <rect class="box out" x="520" y="190" width="180" height="50" rx="8"/><text x="610" y="212">1 player heatmap</text><text class="sm" x="610" y="228">+ box width, height</text>
+  <path class="arr" d="M460,120 L518,66"/><path class="arr" d="M460,142 L518,140"/><path class="arr" d="M460,164 L518,214"/>
+  <rect class="box" x="745" y="40" width="215" height="50" rx="8"/><text x="852" y="62">peak → ball (x, y)</text><text class="sm" x="852" y="78">trail, racket-hit rule</text>
+  <rect class="box" x="745" y="115" width="215" height="50" rx="8"/><text x="852" y="137">peaks → homography</text><text class="sm" x="852" y="153">court lines + minimap</text>
+  <rect class="box" x="745" y="190" width="215" height="50" rx="8"/><text x="852" y="212">2 peaks → 2 boxes</text><text class="sm" x="852" y="228">feet onto the minimap</text>
+  <path class="arr" d="M700,65 L743,65"/><path class="arr" d="M700,140 L743,140"/><path class="arr" d="M700,215 L743,215"/>
+  <text class="sm" x="490" y="290">one forward pass gives 16 heatmaps + player sizes; simple rules turn them into points and boxes</text>
+  </g>
+</svg>
+</figure>
+<div class="prose"><h3>From heatmaps to the minimap</h3>
+<ol class="steps">
+  <li>The brightest peak of each heatmap gives a point: the ball, a court point or a player center.</li>
+  <li>The 14 court points give a homography: a 3 × 3 matrix from the camera view to a top-down court.</li>
+  <li>The homography maps the players' feet (the bottom of each box) onto the minimap.</li>
+  <li>A racket hit is a frame where the ball changes vertical direction near a player.</li>
+</ol>
+<h3>Labels (offline, one time)</h3></div>
+<figure class="wide">
+<svg class="diagram" viewBox="0 0 980 230" role="img" aria-label="Ball labels from TrackNet. Player labels from Grounding DINO plus filtering. Court labels from TennisCourtDetector plus one RANSAC homography per clip. All merge into one dataset that trains TennisNet-lite.">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8d929c"/></marker></defs>
+  <g text-anchor="middle">
+  <rect class="box data" x="20" y="20" width="200" height="50" rx="8"/><text x="120" y="42">TrackNet dataset</text><text class="sm" x="120" y="58">frames + human ball labels</text>
+  <rect class="box model" x="20" y="90" width="200" height="50" rx="8"/><text x="120" y="112">Grounding DINO tiny</text><text class="sm" x="120" y="128">prompt: "a person."</text>
+  <rect class="box model" x="20" y="160" width="200" height="50" rx="8"/><text x="120" y="182">TennisCourtDetector</text><text class="sm" x="120" y="198">14 keypoints per frame</text>
+  <rect class="box" x="270" y="90" width="210" height="50" rx="8"/><text x="375" y="112">keep the 2 players</text><text class="sm" x="375" y="128">drop judges, crowd, edges</text>
+  <rect class="box" x="270" y="160" width="210" height="50" rx="8"/><text x="375" y="182">one homography per clip</text><text class="sm" x="375" y="198">RANSAC, camera does not move</text>
+  <rect class="box out" x="530" y="80" width="190" height="70" rx="8"/><text x="625" y="110">tennis.jsonl</text><text class="sm" x="625" y="128">19,835 frames, 3 tasks</text>
+  <rect class="box model" x="770" y="80" width="190" height="70" rx="8"/><text x="865" y="110">TennisNet-lite</text><text class="sm" x="865" y="128">learns all three</text>
+  <path d="M220,45 L520,98" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  <path d="M220,115 L268,115" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  <path d="M220,185 L268,185" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  <path d="M480,115 L528,115" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  <path d="M480,185 L520,138" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  <path d="M720,115 L768,115" stroke="#8d929c" stroke-width="1.5" fill="none" marker-end="url(#ah2)"/>
+  </g>
+</svg>
+<figcaption>The large models run one time to make labels. Only the small model runs on video.</figcaption>
+</figure>
+<div class="prose"><ol class="steps">
+  <li>The public dataset (TrackNet) labels only the ball.</li>
+  <li>Grounding DINO finds every person. A filter keeps the 2 players (it drops boxes that never move: judges and crowd).</li>
+  <li>A pretrained court detector finds the 14 court keypoints. One homography per clip removes its mistakes.</li>
+  <li>The small model learns all three tasks from these labels. This is distillation: slow models make the labels, and a fast model learns to copy them.</li>
+</ol></div>
+<figure style="max-width:740px;margin:28px auto">
+  <video src="/r2/tennis-tracker/clip.mp4" controls muted loop playsinline preload="metadata"></video>
+  <figcaption>A short clip from the test match.</figcaption>
+</figure>
+<div class="prose">
+<h2 id="papers">Papers and links</h2>
+<ul class="papers">
+  <li><a href="https://arxiv.org/abs/1907.03698">TrackNet: A Deep Learning Network for Tracking High-speed and Tiny Objects in Sports Applications</a> (Huang et al., 2019). <span class="why">The ball dataset, and the idea of heatmaps from stacked frames.</span></li>
+  <li><a href="https://arxiv.org/abs/1904.07850">Objects as Points (CenterNet)</a> (Zhou et al., 2019). <span class="why">Heatmap centers + sizes, and the focal loss we use.</span></li>
+  <li><a href="https://arxiv.org/abs/2303.05499">Grounding DINO: Marrying DINO with Grounded Pre-Training for Open-Set Object Detection</a> (Liu et al., 2023). <span class="why">Player labels from a text prompt.</span></li>
+  <li><a href="https://arxiv.org/abs/1512.03385">Deep Residual Learning for Image Recognition (ResNet)</a> (He et al., 2015) and <a href="https://arxiv.org/abs/1505.04597">U-Net</a> (Ronneberger et al., 2015). <span class="why">The encoder and the decoder.</span></li>
+  <li><a href="https://arxiv.org/abs/1503.02531">Distilling the Knowledge in a Neural Network</a> (Hinton et al., 2015). <span class="why">Large models teach a small model.</span></li>
+  <li><a href="https://github.com/yastrebksv/TennisCourtDetector">TennisCourtDetector</a> and <a href="https://github.com/yastrebksv/TrackNet">TrackNet (PyTorch)</a> by yastrebksv. <span class="why">Court labels and the dataset download.</span></li>
+</ul>
+</div>
+</article>
+</main>
+<footer><div class="wrap">
+  <a href="/">All projects</a> · From <a href="https://x.com/theneelbuilds">Neel Contractor</a>
+</div></footer>
+<script src="/glossary.js" defer></script>
+</body>
+</html>

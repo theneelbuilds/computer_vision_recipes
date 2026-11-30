@@ -1,0 +1,89 @@
+# ---------- OS / editor ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ---------- internal / planning ----------
+.claude/
+
+# ---------- secrets ----------
+.env
+.envrc
+.env.*
+*.pem
+*.key
+*.p12
+credentials*
+secrets*
+.netrc
+.hf/
+.huggingface/
+
+# ---------- python / tooling ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.uvcache/
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+
+# ---------- datasets & raw media ----------
+raw/
+data/
+cache/
+labels/
+samples/
+*.npy
+*.npz
+*.jsonl
+*.zip
+*.tar
+*.tar.gz
+*.pdf
+
+# ---------- models, checkpoints, training output ----------
+models/
+runs/
+out/
+logs/
+demo_*/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.log
+
+# ---------- rendered media (previews, videos) ----------
+*.mp4
+*.mov
+*.gif
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# ---------- third-party code (cloned separately) ----------
+third_party/
+
+# ---------- results with local paths ----------
+pdf_parser/results/eval.json
+
+# world model video deliverables (media + checkpoints)
+video_assets/
+pdf_parser/voxel51_export_*/
+pdf_parser/voxel51_upload_*/
+
+meme_search/voxel51_*/
+pdf_parser/voxel51_fiftyone_export/
+
+# ---------- website build ----------
+dist/
+.wrangler/
+site/.r2_*.json
+meme_search/web/data_web/

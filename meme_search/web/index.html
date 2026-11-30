@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meme search · CV Projects</title>
+<meta name="description" content="Describe a situation and get a meme template with the text filled in. A fine-tuned CLIP runs in your browser.">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/site.css">
+<style>
+  /* demo */
+  form#f { display: flex; gap: 8px; }
+  #q { flex: 1; min-width: 0; padding: 12px 14px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: #0b0c0f; color: var(--fg); }
+  #f button { padding: 0 18px; border: 0; border-radius: 8px; background: var(--acc); color: #000; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  #f button:disabled { opacity: .5; cursor: wait; }
+  #status { color: var(--dim); margin: 10px 0 16px; min-height: 1.4em; font-size: 14px; }
+  #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  #results .card { background: #101216; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  #results canvas { width: 100%; height: auto; border-radius: 6px; display: block; background: #000; }
+  #results .meta { color: var(--dim); font-size: 13px; margin: 8px 0; }
+  .chips span { display: inline-block; padding: 1px 7px; margin: 0 4px 4px 0; border-radius: 10px; background: #2c303a; font-size: 12px; }
+  .slot { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+  .slot label { color: var(--dim); font-size: 12px; width: 44px; }
+  .slot input { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: #0b0c0f; color: var(--fg); }
+  #results .row { display: flex; gap: 6px; margin-top: 8px; }
+  #results .row button { padding: 6px 12px; font: 600 13px system-ui, sans-serif; border: 0; border-radius: 8px; background: var(--acc); color: #000; cursor: pointer; }
+  #results .row .ghost { background: #2c303a; color: var(--fg); }
+</style>
+</head>
+<body>
+<nav class="top"><div class="top-in">
+  <a class="home" href="/">CV Projects</a><span class="sp"></span>
+  <a href="#demo">Demo</a><a href="#how">How it works</a><a class="hide-sm" href="#papers">Papers</a>
+  <span class="nav-sep"></span><a class="ext" href="https://github.com/avbiswas/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a><a class="ext" href="https://www.youtube.com/@avb_fj" target="_blank" rel="noopener">YouTube</a>
+</div></nav>
+
+<main class="wrap">
+<article>
+<header class="hero prose">
+  <h1>Meme search</h1>
+  <p class="lede">Describe a situation in words. The search finds a blank meme template that fits it and puts your words into the text boxes.</p>
+  <p class="status-line">Model: CLIP ViT-B/16, fine-tuned · Data: MemeCap (6,416 memes; 2,000 templates in this demo) · Runs in your browser</p>
+</header>
+
+<section class="demo" id="demo">
+  <h2 class="demo-title">Try it</h2>
+  <p class="sub">The first visit downloads the text encoder (127 MB) and the template index (5 MB). Your browser keeps them for the next visit. Your text stays on your computer.</p>
+  <form id="f">
+    <input id="q" placeholder="my code finally compiled after 6 hours of debugging" autocomplete="off">
+    <button id="go" disabled>Search</button>
+  </form>
+  <div class="loader" id="loader"><div class="spin"></div><div class="lt"><div id="status">Loading model…</div><div class="bar"><i id="bar"></i></div></div></div>
+  <div id="results"></div>
+</section>
+
+<div class="prose"><h2 id="how">How it works</h2></div>
+<div class="prose"><p>Most meme search tools read the text printed on the meme. A blank template has no text, so the search must work from the picture only. This project teaches CLIP to connect a situation, for example "my code compiled after 6 hours", with the picture of the right template.</p></div>
+<figure class="wide">
+<svg class="diagram" viewBox="0 0 980 380" role="img" aria-label="Offline: memes to OCR and inpainting to blank templates, CLIP image encoder to an index. Online: query to CLIP text encoder, dot product with index, top 6, fill text boxes.">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8d929c"/></marker></defs>
+  <rect class="grp" x="14" y="14" width="952" height="160" rx="12"/><text class="sm" x="28" y="34">OFFLINE · one time, on a GPU (Python)</text>
+  <rect class="box data" x="30" y="60" width="110" height="60" rx="8"/><text x="85" y="86" text-anchor="middle">MemeCap</text><text class="sm" x="85" y="104" text-anchor="middle">6,416 memes</text>
+  <rect class="box model" x="180" y="60" width="140" height="60" rx="8"/><text x="250" y="86" text-anchor="middle">Florence-2 OCR</text><text class="sm" x="250" y="104" text-anchor="middle">text + boxes</text>
+  <rect class="box model" x="360" y="60" width="130" height="60" rx="8"/><text x="425" y="86" text-anchor="middle">LaMa inpaint</text><text class="sm" x="425" y="104" text-anchor="middle">remove the text</text>
+  <rect class="box model" x="530" y="60" width="150" height="60" rx="8"/><text x="605" y="86" text-anchor="middle">CLIP image encoder</text><text class="sm" x="605" y="104" text-anchor="middle">fine-tuned ViT-B/16</text>
+  <rect class="box out" x="720" y="40" width="230" height="44" rx="8"/><text x="835" y="67" text-anchor="middle">templates (.webp) + text boxes</text>
+  <rect class="box out" x="720" y="100" width="230" height="44" rx="8"/><text x="835" y="127" text-anchor="middle">embeddings.bin · 2,000 × 512</text>
+  <path class="arr" d="M140,90 L178,90"/><path class="arr" d="M320,90 L358,90"/><path class="arr" d="M490,90 L528,90"/><path class="arr" d="M680,100 L718,118"/>
+  <path class="arr" d="M425,60 L425,50 L700,50 L718,58"/>
+  <rect class="grp" x="14" y="194" width="952" height="172" rx="12"/><text class="sm" x="28" y="214">ONLINE · every search, in your browser (transformers.js)</text>
+  <rect class="box data" x="30" y="250" width="120" height="60" rx="8"/><text x="90" y="276" text-anchor="middle">Your text</text><text class="sm" x="90" y="294" text-anchor="middle">"monday morning"</text>
+  <rect class="box model" x="190" y="250" width="150" height="60" rx="8"/><text x="265" y="276" text-anchor="middle">CLIP text encoder</text><text class="sm" x="265" y="294" text-anchor="middle">fp16 ONNX, 127 MB</text>
+  <rect class="box" x="380" y="250" width="150" height="60" rx="8"/><text x="455" y="276" text-anchor="middle">Dot product</text><text class="sm" x="455" y="294" text-anchor="middle">with all 2,000 rows</text>
+  <rect class="box" x="570" y="250" width="150" height="60" rx="8"/><text x="645" y="276" text-anchor="middle">Top 6</text><text class="sm" x="645" y="294" text-anchor="middle">drop near-duplicates</text>
+  <rect class="box out" x="760" y="250" width="190" height="60" rx="8"/><text x="855" y="276" text-anchor="middle">Fill the text boxes</text><text class="sm" x="855" y="294" text-anchor="middle">canvas, editable</text>
+  <path class="arr" d="M150,280 L188,280"/><path class="arr" d="M340,280 L378,280"/><path class="arr" d="M530,280 L568,280"/><path class="arr" d="M720,280 L758,280"/>
+  <path class="arr" d="M760,144 L760,172 L470,172 L458,248"/>
+  <path class="arr" d="M950,62 L958,62 L958,236 L930,248"/>
+</svg>
+<figcaption>Only the text encoder runs in the browser. The template vectors are computed one time and downloaded as a file.</figcaption>
+</figure>
+<div class="prose"><h3>Data preparation (offline, one time)</h3>
+<ol class="steps">
+  <li><b>Find the text.</b> Florence-2 reads the text on each MemeCap meme and gives a box for each line.</li>
+  <li><b>Make a mask.</b> The text boxes become a black-and-white mask: white where the text is.</li>
+  <li><b>Remove the text.</b> An inpainting model (LaMa) fills the masked area with a background that matches the rest of the picture. The result is a blank template.</li>
+</ol>
+</div>
+<figure class="wide"><img class="shot" src="/r2/meme-search/media/text_removal.webp" alt="A meme before and after text removal" loading="lazy"><figcaption>OCR finds the caption, and the inpainting model paints over it. The template keeps the picture, and we keep the box position for the new text.</figcaption></figure>
+<div class="prose">
+<ol class="steps" start="4">
+  <li><b>Save the text boxes.</b> We keep the position, line height and color of each box, so new text can go back in the same place.</li>
+  <li><b>Fine-tune CLIP.</b> We train CLIP ViT-B/16 on pairs of (blank template, caption), so it learns to match situations with pictures that have no text.</li>
+  <li><b>Build the index.</b> We save one 512-number vector for each template in one flat file.</li>
+  <li><b>Pick the web subset.</b> We keep 2,000 of the 6,416 templates: k-means picks them so that every kind of meme stays in.</li>
+</ol>
+<h3>Inferencing (online, in your browser)</h3>
+<ol class="steps">
+  <li>The CLIP text encoder turns your words into a 512-number vector.</li>
+  <li>The page computes the dot product with every row of the index. This takes a few milliseconds, so no vector database is necessary.</li>
+  <li>The page shows the 6 best templates and hides near-duplicates.</li>
+  <li>Your words go into the text boxes of each template.</li>
+  <li>If the words do not fit, the page removes the least important words. A word is important if the match score drops a lot without it.</li>
+</ol>
+</div>
+<div class="prose">
+<h2 id="papers">Papers and links</h2>
+<ul class="papers">
+  <li><a href="https://arxiv.org/abs/2103.00020">Learning Transferable Visual Models From Natural Language Supervision (CLIP)</a> (Radford et al., 2021). <span class="why">The model and the contrastive loss.</span></li>
+  <li><a href="https://arxiv.org/abs/2305.13703">MemeCap: A Dataset for Captioning and Interpreting Memes</a> (Hwang and Shwartz, 2023). <span class="why">The memes and the three caption types.</span></li>
+  <li><a href="https://arxiv.org/abs/2311.06242">Florence-2: Advancing a Unified Representation for a Variety of Vision Tasks</a> (Xiao et al., 2023). <span class="why">OCR with boxes.</span></li>
+  <li><a href="https://arxiv.org/abs/2109.07161">Resolution-robust Large Mask Inpainting with Fourier Convolutions (LaMa)</a> (Suvorov et al., 2021). <span class="why">Removes the text.</span></li>
+  <li><a href="https://github.com/mlfoundations/open_clip">OpenCLIP</a>. <span class="why">The training code for CLIP.</span></li>
+</ul>
+</div>
+</article>
+</main>
+<footer><div class="wrap">
+  <a href="/">All projects</a> · From <a href="https://github.com/theneelbuils">Neel Contractor</a> ·
+  Templates come from Reddit posts in the MemeCap dataset, shown for research and learning. To remove an image, contact us on the X account.
+</div></footer>
+<script type="module" src="app.js"></script>
+<script src="/glossary.js" defer></script>
+</body>
+</html>
