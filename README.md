@@ -15,9 +15,5 @@ Detect page layout with a fine-tuned YOLO, then turn each region into structured
 ### Tennis tracking — [`tennis/`](tennis/)
 Track the ball, players and court lines from broadcast video with a tiny distilled model.
 
-https://github.com/user-attachments/assets/3b071be0-e0c0-4747-877c-ffd5e5f2cef6
-
 ### World model — [`world_model/lightroom/`](world_model/lightroom/)
 A playable "dream" of a 2D room: a VQ-VAE tokenizer plus a Genie-style transformer that predicts the next frame from your actions.
-
-https://github.com/user-attachments/assets/e05f140f-9753-4b4f-8452-d41ca88a3fd5
