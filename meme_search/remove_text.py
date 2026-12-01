@@ -155,7 +155,7 @@ def main():
         "--bs", type=int, default=1, help="OCR batch size (16-32 on a free A100)"
     )
     args = ap.parse_args()
-    files = sorted(os.listdir(IMG_DIR))
+    files = sorted([f for f in os.listdir(IMG_DIR) if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))])
     if args.n:
         files = random.Random(args.seed).sample(files, args.n)
     si, sk = map(int, args.shard.split("/"))
