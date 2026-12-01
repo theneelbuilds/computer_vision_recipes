@@ -41,6 +41,10 @@ def load(split):
     return json.load(open(f"{ROOT}/raw/meme-cap/data/memes-{split}.json"))
 
 
+def filter_existing(memes, img_dir):
+    return [m for m in memes if os.path.exists(f"{img_dir}/{m['img_fname']}")]
+
+
 def texts_of(m, kinds):
     out = []
     for k in kinds:
@@ -138,6 +142,11 @@ def main():
     tok = open_clip.get_tokenizer(name)
     model = model.to(dev)
     test = load("test")
+    test = filter_existing(test, f"{ROOT}/raw/memes")
+    if len(test) == 0:
+        print("No test images found, using trainval split")
+        test = load("trainval")
+        test = filter_existing(test, f"{ROOT}/raw/memes")
     os.makedirs(args.out, exist_ok=True)
     log = {"args": vars(args)}
 
@@ -150,6 +159,7 @@ def main():
         return
 
     tv = load("trainval")
+    tv = filter_existing(tv, args.clean_dir)
     random.Random(0).shuffle(tv)
     val, train = tv[:500], tv[500:]  # val picks the checkpoint; test is only reported
     ds = Pairs(train, args.clean_dir, pre_train, args.train_fields.split(","))
