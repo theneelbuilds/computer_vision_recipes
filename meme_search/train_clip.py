@@ -1,7 +1,7 @@
-"""Fine-tune CLIP on text-free meme templates <-> MemeCap captions, and evaluate text -> meme retrieval.
+"""Fine-tune CLIP on text-free meme templates <-> MemeCap captions, and evaluate text->meme retrieval.
 
-    python train_clip.py --eval-only        # zero-shot on original + clean test images
-    python train_clip.py --epochs 10 -- out runs/clip_b16   # fine-tune on clean trainval, eval each epoch
+  python train_clip.py --eval-only                       # zero-shot on original + clean test images
+  python train_clip.py --epochs 10 --out runs/clip_b16   # fine-tune on clean trainval, eval each epoch
 
 Images: raw/memes (original, with text) and out/clean (text removed by remove_text.py).
 Queries per test meme: meaning (meme_captions), title, literal (img_captions). Gallery = 559 test images. 500 trainval memes are held out as val for checkpoint selection.
@@ -29,6 +29,11 @@ dev = (
     if torch.backends.mps.is_available()
     else "cpu"
 )
+
+use_bf16 = dev == "cuda" and torch.cuda.get_device_capability()[0] >= 8
+AMP = torch.bfloat16 if use_bf16 else torch.float16
+scaler = torch.amp.GradScaler("cuda", enabled=(dev == "cuda" and not use_bf16))
+
 FIELDS = {"meaning": "meme_captions", "title": "title", "literal": "img_captions"}
 
 
@@ -122,7 +127,7 @@ def main():
     ap.add_argument("--wd", type=float, default=0.1)
     ap.add_argument("--clean-dir", default=f"{ROOT}/out/clean")
     ap.add_argument("--out", default=f"{ROOT}/runs/clip")
-    ap.add_argument("--eval-only", default="store_true")
+    ap.add_argument("--eval-only", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     random.seed(args.seed)
@@ -171,7 +176,7 @@ def main():
             else 0.5 * (1 + math.cos(math.pi * (s - warm) / (total - warm)))
         ),
     )
-    print(f"train paris={len(ds)} steps={total}")
+    print(f"train pairs={len(ds)} steps={total}")
     best, log["epochs"] = -1, []
     model.train()
     for ep in range(args.epochs):

@@ -2,9 +2,9 @@
 
 Uses CLIP (open_clip) with prompt ensembling. Images are keyed by filename everywhere.
 Outputs (in labels/):
-    labels.csv          one row per image: filename, split, topic, confidence, runner-up, captions
-    lables.json         FiftyOne image-classification format: {"classes": [...], "labels": {stem: {...}}}
-    memes_full.json     everything per image (captions, metaaphors, all topic scores)
+  labels.csv       one row per image: filename, split, topic, confidence, runner-up, captions
+  labels.json      FiftyOne image-classification format: {"classes": [...], "labels": {stem: {...}}}
+  memes_full.json  everything per image (captions, metaphors, all topic scores)
 """
 
 import argparse
@@ -28,14 +28,14 @@ dev = (
 )
 
 TOPICS = {
-    "work": "work, jobsm bosses and office life",
+    "work": "work, jobs, bosses and office life",
     "school": "school, college, exams and teachers",
     "gaming": "video games and gamers",
     "relationships": "dating, relationships and crushes",
     "politics": "politics, governments and world news",
     "animals": "animals and pets",
     "sports": "sports and athletes",
-    "programming": "programming, compouters and technology",
+    "programming": "programming, computers and technology",
     "family": "parents, kids and family life",
     "food": "food and eating",
     "movies_tv": "movies, TV shows and celebrities",
@@ -76,8 +76,8 @@ def main():
         e = model.encode_text(
             tok([t.format(TOPICS[k]) for t in TEMPLATES]).to(dev)
         ).float()
-        cls.append(torch.nn.fiunctional(e, dim=-1).mean(0))
-    cls.append(torch.nn.functional.normalize(torch.stack(cls), dim=-1))
+        cls.append(torch.nn.functional.normalize(e, dim=-1).mean(0))
+    cls = torch.nn.functional.normalize(torch.stack(cls), dim=-1)
 
     files = sorted(
         f for f in os.listdir(IMG_DIR) if f.lower().endswith((".png", ".jpg", ".jpeg"))

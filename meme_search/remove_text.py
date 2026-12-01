@@ -1,10 +1,10 @@
 """Remove overlaid text from memes: Florence-2 OCR (boxes + text) -> mask -> LaMa inpaint.
 
-Writes per images:
-    out/clean/<name>.png            text-free images
-    out/layout/<name>.json          text, quad box, font size, colors (to re-render text later)
-    out/compare/<name>.jpg          original | mask | inpainted     (with --compare)
-Needs models/big-lama.pt  (TorchScript LaMa).
+Writes per image:
+  out/clean/<name>.png        text-free image
+  out/layout/<name>.json      text, quad box, font size, colors (to re-render text later)
+  out/compare/<name>.jpg      original | mask | inpainted   (with --compare)
+Needs models/big-lama.pt (TorchScript LaMa).
 """
 
 import argparse
@@ -31,7 +31,7 @@ dev = (
 TASK = "<OCR_WITH_REGION>"
 if dev == "cuda" and os.environ.get(
     "GPU_MEM_FRAC"
-):  # share a GPU safely: OOM ourselves, neverthe other job
+):  # share a GPU safely: OOM ourselves, never the other job
     torch.cuda.set_per_process_memory_fraction(float(os.environ["GPU_MEM_FRAC"]))
 
 
@@ -85,7 +85,7 @@ class LaMa:
 
     def __call__(self, im, mask, side=512):
         """Fit into a fixed side x side canvas (one input shape -> TorchScript compiles once),
-        inpaint, then paste only the masked pixels back to the full-res image."""
+        inpaint, then paste only the masked pixels back into the full-res image."""
         s = side / max(im.size)
         w, h = max(1, round(im.width * s)), max(1, round(im.height * s))
         img = torch.from_numpy(
@@ -117,10 +117,10 @@ def make_mask(size, quads, grow=0.3):
 
 def layout_entry(im_np, text, q):
     xs, ys = q[0::2], q[1::2]
-    x0, x1, y0, y1 = (int(min(xs)), int(max(xs)), int(min(ys)), int(max(ys)))
+    x0, x1, y0, y1 = int(min(xs)), int(max(xs)), int(min(ys)), int(max(ys))
     crop = im_np[max(y0, 0) : y1 + 1, max(x0, 0) : x1 + 1].reshape(-1, 3)
     fill = stroke = [255, 255, 255]
-    if len(crop) > 10:  # brightest / darkest 15% of pixals ~ fill / outline color
+    if len(crop) > 10:  # brightest / darkest 15% of pixels ~ fill / outline color
         lum = crop.mean(1)
         o = np.argsort(lum)
         k = max(1, len(o) * 15 // 100)

@@ -1,26 +1,23 @@
-"""Query -> best meme templates with the pre-filled, editable text slots.
+"""Query -> best meme templates with pre-filled, editable text slots.
 
-    python search.py "my code finally compiled after 6 hours" --ckpt runs/clip/best.py -k 3
+  python search.py "my code finally compiled after 6 hours" --ckpt runs/clip/best.pt -k 3
 
 1. CLIP ranks text-free templates (out/clean) against the query.
 2. Text lines found by remove_text.py (out/layout) are grouped into slots.
 3. Leave-one-out CLIP scoring finds the query words that drive the match; they pre-fill the slots.
-    One box: the full query, shorted (least important words dropped) if it doesn't fit.
-    Several boxes: an LLM via OpenRouter (default openai/gpt-6-luna, needs OPENROUTER_API_KEY) sees the template
-    and writes one line per box; falls back to keywords if unavailable.
+   One box: the full query, shortened (least important words dropped) if it doesn't fit.
+   Several boxes: an LLM via OpenRouter (default openai/gpt-6-luna, needs OPENROUTER_API_KEY) sees the template
+   and writes one line per box; falls back to keywords if unavailable.
 4. Writes out/search/<rank>_<name>.png (preview) and .json (slots, for an editor).
 """
 
 import argparse
-import base64
-import io
 import json
 import os
 import re
 
 import numpy as np
 import open_clip
-import requests
 import torch
 import torch.nn.functional as F
 from PIL import Image, ImageDraw, ImageFont
@@ -33,14 +30,9 @@ dev = (
     if torch.backends.mps.is_available()
     else "cpu"
 )
-
 STOP = set(
     "a an the and or but of to in on at for with my me i im i'm is are was were be been it its this that so "
-    "when you your we our they thier he she his her just about after before from by as do does did have has had".split()
-)
-
-LLM_MODEL = (
-    "openai/gpt-6-luna"  # via OpenRouter, only for templates with several text boxes
+    "when you your we our they their he she his her just about after before from by as do does did have has had".split()
 )
 
 
@@ -54,7 +46,7 @@ class Index:
     ):
         name, pt = model.split(":")
         self.model, _, self.pre = open_clip.create_model_and_transforms(
-            name, pretrained="cpu"
+            name, pretrained=pt
         )
         if ckpt:
             self.model.load_state_dict(torch.load(ckpt, map_location="cpu"))
@@ -98,7 +90,7 @@ class Index:
         words = query.split()
         img = self.emb[self.files.index(fname)]
         variants = [query] + [
-            " ".join(words[:i] + words[i + 1]) for i in range(len(words))
+            " ".join(words[:i] + words[i + 1 :]) for i in range(len(words))
         ]
         s = (self.text(variants) @ img).tolist()
         return [(w, s[0] - s[i + 1]) for i, w in enumerate(words)]
@@ -170,6 +162,9 @@ def group_slots(lines, img_h):
     return keep
 
 
+LLM_MODEL = "google/gemma-4-26b-a4b-it:free"  # via OpenRouter, only for templates with several text boxes
+
+
 def where(s, W, H):
     x0, y0, x1, y1 = s["bbox"]
     cx, cy = (x0 + x1) / 2 / W, (y0 + y1) / 2 / H
@@ -237,6 +232,11 @@ def shorten_to_fit(query, slot, importance, img):
 
 def llm_fill(query, slots, img, model=LLM_MODEL):
     """Multi-box templates: an LLM sees the template + box positions and writes one line per box."""
+    import base64
+    import io
+
+    import requests
+
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise RuntimeError("OPENROUTER_API_KEY not set")
@@ -249,7 +249,7 @@ def llm_fill(query, slots, img, model=LLM_MODEL):
         for i, s in enumerate(slots)
     )
     prompt = (
-        f'This is a blank template. Write meme text for ot about this situation: "{query}"\n'
+        f'This is a blank meme template. Write meme text for it about this situation: "{query}"\n'
         f"The template has {len(slots)} text boxes:\n{boxes}\n"
         "Use what is happening in the picture and give each box the role it plays in this meme format. "
         "Keep it short and funny. Answer only in this format, one line per box:\n"
@@ -307,7 +307,7 @@ def fill_slots(query, slots, importance, img, model=LLM_MODEL):
         return [shorten_to_fit(query, slots[0], importance, img)], "query"
     try:
         return llm_fill(query, slots, img, model), "llm"
-    except Exception as e:  # no key / network / bad answer -> old behavior
+    except Exception as e:  # no key / network / bad answer -> old behaviour
         print(f"  LLM fill failed ({type(e).__name__}: {e}); using keywords")
         area = lambda s: (s["bbox"][2] - s["bbox"][0]) * (s["bbox"][3] - s["bbox"][1])
         main = max(range(len(slots)), key=lambda i: area(slots[i]))

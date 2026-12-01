@@ -1,9 +1,9 @@
 """Zero-shot text->meme retrieval on the MemeCap test set (559 memes).
 
 Query types per meme:
-    title       - the Reddit post title
-    literal     - img_captions (what the image shows)
-    meaning     - meme_captions (what the meme means)
+  title    - the Reddit post title
+  literal  - img_captions (what the image shows)
+  meaning  - meme_captions (what the meme means)
 Gallery = all 559 test images. Reports Recall@1/5/10 and median rank.
 """
 
@@ -19,7 +19,13 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = json.load(open(f"{ROOT}/raw/meme-cap/data/memes-test.json"))
 IMG_DIR = f"{ROOT}/raw/memes"
-dev = "mps" if torch.backends.mps.is_available() else "cpu"
+dev = (
+    "cuda"
+    if torch.cuda.is_available()
+    else "mps"
+    if torch.backends.mps.is_available()
+    else "cpu"
+)
 
 
 @torch.no_grad()
@@ -93,7 +99,7 @@ if __name__ == "__main__":
             allres[spec][kind] = r
             print(
                 f"{spec:28s} {kind:8s} "
-                + " ".join(
+                + "  ".join(
                     f"{k}={v:.1f}" if k != "n" else f"n={v}" for k, v in r.items()
                 )
             )

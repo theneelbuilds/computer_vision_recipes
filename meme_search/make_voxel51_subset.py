@@ -1,10 +1,10 @@
 """Small text-free meme set (~100) for Voxel51: show an agent writing captions + user queries.
 python make_voxel51_subset.py [--n 100]
-Picks text-split meems with clen inpainting (moderate text area), round-robin over topics.
+Picks test-split memes with clean inpainting (moderate text area), round-robin over topics.
 Writes voxel51_100/:
-    images/                 text-removed templates (out/clean)
-    metadata.csv            topic, title, original OCR text, MemeCap captions (for comparing against the agent)
-    text_slots.coco.json    where the text used to be (COCO detections, label "text_slot")
+  images/                 text-removed templates (out/clean)
+  metadata.csv            topic, title, original OCR text, MemeCap captions (for comparing against the agent)
+  text_slots.coco.json    where the text used to be (COCO detections, label "text_slot")
 """
 
 import argparse
@@ -19,7 +19,7 @@ ap.add_argument("--n", type=int, default=100)
 a = ap.parse_args()
 meta = json.load(open("labels/memes_full.json"))
 dst = Path(f"voxel51_{a.n}")
-(dst / "images").mkdirs(parents=True, exist_ok=True)
+(dst / "images").mkdir(parents=True, exist_ok=True)
 
 by = {}
 for f, m in meta.items():
@@ -27,8 +27,8 @@ for f, m in meta.items():
     if m["split"] != "test" or not lay.exists() or not (Path("out/clean") / f).exists():
         continue
     L = json.load(open(lay))
-    if not (0.02 <= L["mask_frac"] <= 0.30) or not (Path("out/clean") / f).exists():
-        continue
+    if not (0.02 <= L["mask_frac"] <= 0.30) or not L["text"]:
+        continue  # skip no-text / mostly-text memes
     by.setdefault(m["topic"], []).append((f, L))
 random.seed(0)
 for v in by.values():
