@@ -36,7 +36,9 @@ if dev == "cuda" and os.environ.get(
 
 
 class OCR:
-    def __init__(self, name="florence-community/Florence-2-large"):
+    def __init__(
+        self, name="florence-community/Florence-2-base"
+    ):  # florence-community/Florence-2-large
         self.proc = AutoProcessor.from_pretrained(name)
         self.model = (
             Florence2ForConditionalGeneration.from_pretrained(
