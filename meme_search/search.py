@@ -6,8 +6,8 @@
 2. Text lines found by remove_text.py (out/layout) are grouped into slots.
 3. Leave-one-out CLIP scoring finds the query words that drive the match; they pre-fill the slots.
    One box: the full query, shortened (least important words dropped) if it doesn't fit.
-   Several boxes: an LLM via OpenRouter (default openai/gpt-6-luna, needs OPENROUTER_API_KEY) sees the template
-   and writes one line per box; falls back to keywords if unavailable.
+   Several boxes: a free OpenRouter vision model (default google/gemma-4-26b-a4b-it:free,
+   needs OPENROUTER_API_KEY) sees the template and writes one line per box; falls back to keywords.
 4. Writes out/search/<rank>_<name>.png (preview) and .json (slots, for an editor).
 """
 
@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import time
 
 import numpy as np
 import open_clip
@@ -255,32 +256,42 @@ def llm_fill(query, slots, img, model=LLM_MODEL):
         "Keep it short and funny. Answer only in this format, one line per box:\n"
         + "\n".join(f"Box {i + 1}: <text>" for i in range(len(slots)))
     )
-    r = requests.post(
-        "https://openrouter.ai/api/v1/chat/completions",
-        timeout=60,
-        headers={"Authorization": f"Bearer {key}"},
-        json={
-            "model": model,
-            "max_tokens": 2000,
-            "reasoning": {"effort": "none"},
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": "data:image/jpeg;base64,"
-                                + base64.b64encode(buf.getvalue()).decode()
-                            },
+    payload = {
+        "model": model,
+        "max_tokens": 2000,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": "data:image/jpeg;base64,"
+                            + base64.b64encode(buf.getvalue()).decode()
                         },
-                    ],
-                }
-            ],
-        },
-    )
-    r.raise_for_status()
+                    },
+                ],
+            }
+        ],
+    }
+    # Free OpenRouter models are rate-limited; retry 429/5xx instead of giving up.
+    for attempt in range(3):
+        r = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            timeout=90,
+            headers={"Authorization": f"Bearer {key}"},
+            json=payload,
+        )
+        if r.status_code == 429 or r.status_code >= 500:
+            wait = 5 * (attempt + 1)
+            print(f"  llm: HTTP {r.status_code}, retrying in {wait}s")
+            time.sleep(wait)
+            continue
+        r.raise_for_status()
+        break
+    else:
+        raise RuntimeError(f"OpenRouter kept returning {r.status_code}")
     txt = r.json()["choices"][0]["message"]["content"] or ""
     txt = "".join(
         ch for ch in txt if ch.isprintable() or ch == "\n"

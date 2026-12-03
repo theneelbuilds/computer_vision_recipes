@@ -4,10 +4,10 @@ import { AutoTokenizer, CLIPTextModelWithProjection, env } from "https://cdn.jsd
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
-env.localModelPath = "/r2/meme-search/";  // model files are in R2 (over the 25 MiB static-asset limit)
+env.localModelPath = "models/";  // model files at models/meme-clip/
 
-const K = 6;          // results shown
-const DUP_COS = 0.95; // hide near-identical templates (reposts)
+const K = 6;
+const DUP_COS = 0.95;
 const STOP = new Set(("a an the and or but of to in on at for with my me i im i'm is are was were be been it its this that so " +
   "when you your we our they their he she his her just about after before from by as do does did have has had").split(" "));
 
@@ -16,13 +16,12 @@ const status = (t) => ($("status").textContent = t);
 
 let tok, model, emb, meta, D = 512;
 
-// ------------------------------------------------------------------ loading UI (spinner + progress bar, see site.css .loader)
-const progress = (frac) => {  // frac in 0..1, or null for "busy, size unknown"
+const progress = (frac) => {
   const i = document.getElementById("bar");
   if (frac == null) { i.classList.remove("det"); i.style.width = ""; } else { i.classList.add("det"); i.style.width = `${(Math.min(1, frac) * 100).toFixed(1)}%`; }
 };
 const loaded = () => document.getElementById("loader").classList.add("done");
-// fetch a file as bytes, reporting progress as (bytes so far, total bytes or 0)
+
 async function fetchBytes(url, onProgress) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
@@ -39,23 +38,35 @@ async function fetchBytes(url, onProgress) {
 }
 const mb = (n) => (n / 1e6).toFixed(0);
 
+async function loadTextModel() {
+  const opts = (dtype) => ({ dtype, progress_callback: (p) => {
+    if (p.status === "progress" && p.file.endsWith(".onnx")) {
+      status(`Downloading the text encoder: ${mb(p.loaded)} / ${mb(p.total)} MB (only the first visit)`);
+      progress(p.loaded / p.total);
+    } else if (p.status === "done" && p.file.endsWith(".onnx")) { status("Starting the text encoder…"); progress(null); }
+  } });
+  try {
+    return await CLIPTextModelWithProjection.from_pretrained("meme-clip", opts("fp16"));
+  } catch (e) {
+    console.warn("fp16 text encoder unavailable, falling back to fp32", e);
+    return await CLIPTextModelWithProjection.from_pretrained("meme-clip", opts("fp32"));
+  }
+}
+
 async function load() {
   const t0 = performance.now();
   [tok, model, meta, emb] = await Promise.all([
     AutoTokenizer.from_pretrained("meme-clip"),
-    CLIPTextModelWithProjection.from_pretrained("meme-clip", { dtype: "fp16", progress_callback: (p) => {
-      if (p.status === "progress" && p.file.endsWith(".onnx")) {
-        status(`Downloading the text encoder: ${mb(p.loaded)} / ${mb(p.total)} MB (only the first visit)`);
-        progress(p.loaded / p.total);
-      } else if (p.status === "done" && p.file.endsWith(".onnx")) { status("Starting the text encoder…"); progress(null); }
-    } }),
-    fetch("/r2/meme-search/data/templates.json").then((r) => r.json()),
-    fetch("/r2/meme-search/data/embeddings.bin").then((r) => r.arrayBuffer()).then((b) => new Float32Array(b)),
+    loadTextModel(),
+    fetch("data/templates.json").then((r) => r.json()),
+    fetch("data/embeddings.bin").then((r) => r.arrayBuffer()).then((b) => new Float32Array(b)),
   ]);
   D = emb.length / meta.length;
   loaded();
   status(`Ready: ${meta.length} templates, loaded in ${((performance.now() - t0) / 1000).toFixed(1)}s.`);
   $("go").disabled = false;
+  setupExamples();
+  setupKeyboardShortcuts();
 }
 
 async function embed(texts) {
@@ -85,8 +96,6 @@ function topK(q, k) {
   return picked.map((j) => ({ j, score: scores[j] }));
 }
 
-// Leave-one-out: how much does the match drop when each word is removed?
-// vs = embeddings of [query, query-without-word-0, query-without-word-1, ...] (computed once per search)
 function wordImportance(vs, words, j) {
   const base = dotRow(vs[0], j);
   return words.map((w, i) => ({ w, d: base - dotRow(vs[i + 1], j) }));
@@ -95,7 +104,6 @@ function wordImportance(vs, words, j) {
 const FONT = (size) => `bold ${size}px Impact, "Arial Black", sans-serif`;
 const measureCtx = document.createElement("canvas").getContext("2d");
 
-// Largest font that fits the slot box; "readable" = fits without shrinking to tiny text.
 function fitText(ctx, text, s) {
   const [x0, y0, x1, y1] = s.bbox, w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
   let size = Math.max(10, Math.min(s.line_h * 1.2, h)), lines, fits;
@@ -109,7 +117,6 @@ function fitText(ctx, text, s) {
   return { size, lines, readable: fits && size >= Math.max(12, 0.5 * s.line_h) };
 }
 
-// One box: the full query if it fits; else drop stopwords, then the least important words (CLIP leave-one-out).
 function shortenToFit(query, slot, imp) {
   const words = query.split(/\s+/).filter(Boolean);
   const keep = words.map((_, i) => i);
@@ -123,7 +130,6 @@ function shortenToFit(query, slot, imp) {
   return query;
 }
 
-// Multi-box templates: main (largest) box = query, other boxes = the most important keywords.
 function keywordFill(query, slots, imp) {
   const area = (s) => (s.bbox[2] - s.bbox[0]) * (s.bbox[3] - s.bbox[1]);
   const main = slots.reduce((m, s, i) => (area(s) > area(slots[m]) ? i : m), 0);
@@ -159,15 +165,34 @@ function draw(canvas, img, slots, texts) {
   });
 }
 
+function showToast(message, type = "success") {
+  const existing = document.querySelector(".toast");
+  if (existing) existing.remove();
+  const toast = document.createElement("div");
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => { toast.style.opacity = "0"; setTimeout(() => toast.remove(), 300); }, 2500);
+}
+
+async function copyImageToClipboard(canvas) {
+  try {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    showToast("Image copied to clipboard!");
+  } catch (e) {
+    showToast("Failed to copy image", "error");
+  }
+}
+
 function card({ j, score }, query, imp) {
   const m = meta[j];
-  // no detected text: one caption box across the top
   const slots = m.slots.length ? m.slots : [{ bbox: [m.w * 0.05, m.h * 0.02, m.w * 0.95, m.h * 0.2], line_h: m.h * 0.08, light: false }];
   const multi = slots.length > 1;
   const texts = multi ? keywordFill(query, slots, imp) : [shortenToFit(query, slots[0], imp)];
   const el = document.createElement("div"); el.className = "card";
   const canvas = document.createElement("canvas"); canvas.width = m.w; canvas.height = m.h;
-  const img = new Image(); img.src = `/r2/meme-search/data/templates/${m.file}`;
+  const img = new Image(); img.src = `data/templates/${m.file}`;
   const redraw = () => img.complete && draw(canvas, img, slots, texts);
   img.onload = redraw;
   el.append(canvas);
@@ -180,16 +205,66 @@ function card({ j, score }, query, imp) {
     row.innerHTML = `<label>box ${i + 1}</label>`;
     const inp = document.createElement("input"); inp.value = texts[i];
     inp.oninput = () => { texts[i] = inp.value; inp.dataset.edited = "1"; redraw(); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
     row.append(inp); el.append(row);
     return inp;
   });
   const row = document.createElement("div"); row.className = "row";
   const dl = document.createElement("button"); dl.textContent = "Download PNG";
-  dl.onclick = () => { const a = document.createElement("a"); a.download = `meme_${m.file.replace(".webp", "")}.png`; a.href = canvas.toDataURL("image/png"); a.click(); };
+  dl.onclick = () => { const a = document.createElement("a"); a.download = `meme_${m.file.replace(".webp", "")}.png`; a.href = canvas.toDataURL("image/png"); a.click(); showToast("Downloaded!"); };
+  const copy = document.createElement("button"); copy.textContent = "Copy Image"; copy.className = "ghost";
+  copy.onclick = () => copyImageToClipboard(canvas);
   const clr = document.createElement("button"); clr.className = "ghost"; clr.textContent = "Clear text";
   clr.onclick = () => { texts.fill(""); inputs.forEach((i) => { i.value = ""; i.dataset.edited = "1"; }); redraw(); };
-  row.append(dl, clr); el.append(row);
+  row.append(dl, copy, clr);
+  if (multi) { // only works when served by serve.py with OPENROUTER_API_KEY; static hosting keeps keyword fill
+    const ai = document.createElement("button"); ai.className = "ghost"; ai.textContent = "AI fill";
+    ai.onclick = async () => {
+      ai.disabled = true; ai.textContent = "Thinking…";
+      try {
+        const r = await fetch("/api/fill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, file: m.file, slots }) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const { texts: llm } = await r.json();
+        llm.forEach((t, i) => { if (t) { texts[i] = t; inputs[i].value = t; } });
+        redraw();
+        el.querySelector(".how").textContent = "AI-filled (editable)";
+      } catch (e) {
+        showToast("AI fill needs serve.py + OPENROUTER_API_KEY", "error");
+      } finally {
+        ai.disabled = false; ai.textContent = "AI fill";
+      }
+    };
+    row.append(ai);
+  }
+  el.append(row);
   return el;
+}
+
+function setupExamples() {
+  document.querySelectorAll(".example-btn").forEach(btn => {
+    btn.onclick = () => {
+      $("q").value = btn.dataset.q;
+      $("f").dispatchEvent(new Event("submit"));
+    };
+  });
+}
+
+function setupKeyboardShortcuts() {
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      e.preventDefault();
+      $("q").focus();
+    }
+    if (e.key === "Escape") {
+      $("q").blur();
+    }
+  });
+  $("q").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!$("go").disabled) $("f").dispatchEvent(new Event("submit"));
+    }
+  });
 }
 
 $("f").onsubmit = async (e) => {

@@ -1,6 +1,7 @@
 """Fine-tune CLIP on text-free meme templates <-> MemeCap captions, and evaluate text->meme retrieval.
 
   python train_clip.py --eval-only                       # zero-shot on original + clean test images
+  python train_clip.py --eval-only --ckpt runs/clip/best.pt  # evaluate a fine-tuned checkpoint
   python train_clip.py --epochs 10 --out runs/clip_b16   # fine-tune on clean trainval, eval each epoch
 
 Images: raw/memes (original, with text) and out/clean (text removed by remove_text.py).
@@ -31,7 +32,8 @@ dev = (
 )
 
 use_bf16 = dev == "cuda" and torch.cuda.get_device_capability()[0] >= 8
-AMP = torch.bfloat16 if use_bf16 else torch.float16
+AMP_DTYPE = torch.bfloat16 if use_bf16 else torch.float16
+# fp16 needs loss scaling; bf16 does not. On CPU/MPS we train in fp32.
 scaler = torch.amp.GradScaler("cuda", enabled=(dev == "cuda" and not use_bf16))
 
 FIELDS = {"meaning": "meme_captions", "title": "title", "literal": "img_captions"}
@@ -90,7 +92,7 @@ def evaluate(model, pre, tok, memes, img_dir):
                 for m in memes[i : i + 64]
             ]
         )
-        with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+        with torch.autocast(dev, dtype=AMP_DTYPE, enabled=dev == "cuda"):
             ims.append(model.encode_image(b.to(dev)).float())
     ims = F.normalize(torch.cat(ims), dim=-1)
     res = {}
@@ -102,7 +104,7 @@ def evaluate(model, pre, tok, memes, img_dir):
                 owners.append(j)
         txt = []
         for i in range(0, len(texts), 256):
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            with torch.autocast(dev, dtype=AMP_DTYPE, enabled=dev == "cuda"):
                 txt.append(model.encode_text(tok(texts[i : i + 256]).to(dev)).float())
         sims = F.normalize(torch.cat(txt), dim=-1) @ ims.T
         target = sims[torch.arange(len(owners)), torch.tensor(owners)]
@@ -135,7 +137,14 @@ def main():
     ap.add_argument("--wd", type=float, default=0.1)
     ap.add_argument("--clean-dir", default=f"{ROOT}/out/clean")
     ap.add_argument("--out", default=f"{ROOT}/runs/clip")
+    ap.add_argument("--ckpt", default=None, help="load this checkpoint (e.g. with --eval-only)")
     ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument(
+        "--allow-trainval-test",
+        action="store_true",
+        help="debug only: fall back to trainval if the cleaned test split is missing",
+    )
+    ap.add_argument("--num-workers", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     random.seed(args.seed)
@@ -145,12 +154,26 @@ def main():
     model, pre_train, pre = open_clip.create_model_and_transforms(name, pretrained=pt)
     tok = open_clip.get_tokenizer(name)
     model = model.to(dev)
+    if args.ckpt:
+        model.load_state_dict(torch.load(args.ckpt, map_location="cpu"))
+        print(f"loaded checkpoint {args.ckpt}")
     test = load("test")
-    test = filter_existing(test, f"{ROOT}/raw/memes", f"{ROOT}/out/clean")
+    test = filter_existing(test, f"{ROOT}/raw/memes", args.clean_dir)
     if len(test) == 0:
-        print("No test images found, using trainval split")
-        test = load("trainval")
-        test = filter_existing(test, f"{ROOT}/raw/memes", f"{ROOT}/out/clean")
+        msg = (
+            f"No cleaned test images in {args.clean_dir}.\n"
+            "The 559 test-split memes must be cleaned by remove_text.py, otherwise "
+            "your 'test' numbers are actually trainval images (data leakage).\n"
+            "Fix: python meme_search/remove_text.py --split test ..."
+        )
+        if not args.allow_trainval_test:
+            raise SystemExit(msg)
+        print("WARNING:", msg, "\nFalling back to trainval (debug only).")
+        test = filter_existing(
+            load("trainval"), f"{ROOT}/raw/memes", args.clean_dir
+        )
+    if len(test) == 0:
+        raise SystemExit("No cleaned images found at all; run remove_text.py first.")
     os.makedirs(args.out, exist_ok=True)
     log = {"args": vars(args)}
 
@@ -163,15 +186,21 @@ def main():
         return
 
     tv = load("trainval")
-    tv = filter_existing(tv, args.clean_dir, args.clean_dir)
+    tv = filter_existing(tv, args.clean_dir)
     random.Random(0).shuffle(tv)
     val, train = tv[:500], tv[500:]  # val picks the checkpoint; test is only reported
+    if len(val) < 50 or len(train) < 100:
+        raise SystemExit(
+            f"Too few cleaned trainval images (train={len(train)}, val={len(val)}). "
+            "Clean more of the trainval split with remove_text.py."
+        )
+    print(f"train={len(train)} val={len(val)} test={len(test)} images")
     ds = Pairs(train, args.clean_dir, pre_train, args.train_fields.split(","))
     dl = DataLoader(
         ds,
         batch_size=args.bs,
         shuffle=True,
-        num_workers=8,
+        num_workers=args.num_workers,
         drop_last=True,
         pin_memory=True,
     )
@@ -196,7 +225,7 @@ def main():
     for ep in range(args.epochs):
         t0, losses = time.time(), []
         for ims, txts in dl:
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            with torch.autocast(dev, dtype=AMP_DTYPE, enabled=dev == "cuda"):
                 fi = F.normalize(
                     model.encode_image(ims.to(dev, non_blocking=True)), dim=-1
                 )
@@ -205,8 +234,9 @@ def main():
                 y = torch.arange(len(ims), device=dev)
                 loss = (F.cross_entropy(logits, y) + F.cross_entropy(logits.T, y)) / 2
             opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             with torch.no_grad():
                 model.logit_scale.clamp_(0, math.log(100))

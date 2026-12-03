@@ -152,23 +152,50 @@ def main():
         help="i/k: process every k-th image starting at i (run k copies in parallel)",
     )
     ap.add_argument(
-        "--bs", type=int, default=1, help="OCR batch size (16-32 on a free A100)"
+        "--bs", type=int, default=1, help="OCR batch size (8 on a 16 GB T4, 16-32 on A100)"
     )
+    ap.add_argument(
+        "--split",
+        default="all",
+        choices=["all", "trainval", "test"],
+        help="only process one MemeCap split (useful for a quick test-split run)",
+    )
+    ap.add_argument("--ocr-model", default="florence-community/Florence-2-base")
+    ap.add_argument("--lama", default=f"{ROOT}/models/big-lama.pt")
+    ap.add_argument("--device", default=None, choices=["cuda", "mps", "cpu"])
     args = ap.parse_args()
-    files = sorted([f for f in os.listdir(IMG_DIR) if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))])
+    global dev
+    if args.device:
+        dev = args.device
+    files = sorted(
+        [
+            f
+            for f in os.listdir(IMG_DIR)
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        ]
+    )
+    if args.split != "all":
+        meta = json.load(
+            open(f"{ROOT}/raw/meme-cap/data/memes-{args.split}.json")
+        )
+        keep = {m["img_fname"] for m in meta}
+        files = [f for f in files if f in keep]
     if args.n:
         files = random.Random(args.seed).sample(files, args.n)
     si, sk = map(int, args.shard.split("/"))
     files = files[si::sk]
     for sub in ("clean", "layout", "compare"):
         os.makedirs(f"{args.out}/{sub}", exist_ok=True)
-    ocr, lama = OCR(), LaMa()
-    print(f"device={dev} lama_device={lama.dev}")
+    ocr, lama = OCR(args.ocr_model), LaMa(args.lama)
+    print(f"device={dev} lama_device={lama.dev} files={len(files)} split={args.split}")
     todo = [
         f
         for f in files
-        if not os.path.exists(f"{args.out}/layout/{os.path.splitext(f)[0]}.json")
-    ]  # resume
+        if not (
+            os.path.exists(f"{args.out}/layout/{os.path.splitext(f)[0]}.json")
+            and os.path.exists(f"{args.out}/clean/{os.path.splitext(f)[0]}.png")
+        )
+    ]  # resume: both files must exist
     print(f"{len(files) - len(todo)} done already, {len(todo)} to go")
     for i in range(0, len(todo), args.bs):
         chunk = todo[i : i + args.bs]

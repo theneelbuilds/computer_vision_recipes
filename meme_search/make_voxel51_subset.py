@@ -16,6 +16,7 @@ from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--n", type=int, default=100)
+ap.add_argument("--split", default="test", choices=["test", "trainval", "all"])
 a = ap.parse_args()
 meta = json.load(open("labels/memes_full.json"))
 dst = Path(f"voxel51_{a.n}")
@@ -23,13 +24,20 @@ dst = Path(f"voxel51_{a.n}")
 
 by = {}
 for f, m in meta.items():
-    lay = Path("out/layout") / f.replace(".png", ".json")
-    if m["split"] != "test" or not lay.exists() or not (Path("out/clean") / f).exists():
+    lay = Path("out/layout") / (Path(f).stem + ".json")
+    if a.split != "all" and m["split"] != a.split:
+        continue
+    if not lay.exists() or not (Path("out/clean") / f).exists():
         continue
     L = json.load(open(lay))
     if not (0.02 <= L["mask_frac"] <= 0.30) or not L["text"]:
         continue  # skip no-text / mostly-text memes
     by.setdefault(m["topic"], []).append((f, L))
+if not any(by.values()):
+    raise SystemExit(
+        f"No usable images for split={a.split}. Run remove_text.py --split test "
+        "and make_labels.py on the full raw set first."
+    )
 random.seed(0)
 for v in by.values():
     random.shuffle(v)
@@ -63,8 +71,8 @@ for i, (f, L) in enumerate(pick, 1):
             "title": m["title"],
             "original_text": " / ".join(t["text"] for t in L["text"]),
             "n_text_lines": len(L["text"]),
-            "memecap_img_caption": m["img_captions"][0],
-            "memecap_meme_caption": m["meme_captions"][0],
+            "memecap_img_caption": (m.get("img_captions") or [""])[0],
+            "memecap_meme_caption": (m.get("meme_captions") or [""])[0],
         }
     )
 json.dump(

@@ -3,52 +3,179 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meme search · CV Projects</title>
+<title>Meme Search · Find the Perfect Template</title>
 <meta name="description" content="Describe a situation and get a meme template with the text filled in. A fine-tuned CLIP runs in your browser.">
-<link rel="icon" href="/favicon.svg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>😂</text></svg>">
 <link rel="stylesheet" href="/site.css">
 <style>
-  /* demo */
-  form#f { display: flex; gap: 8px; }
-  #q { flex: 1; min-width: 0; padding: 12px 14px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: #0b0c0f; color: var(--fg); }
-  #f button { padding: 0 18px; border: 0; border-radius: 8px; background: var(--acc); color: #000; font: 600 15px system-ui, sans-serif; cursor: pointer; }
-  #f button:disabled { opacity: .5; cursor: wait; }
-  #status { color: var(--dim); margin: 10px 0 16px; min-height: 1.4em; font-size: 14px; }
-  #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-  #results .card { background: #101216; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
-  #results canvas { width: 100%; height: auto; border-radius: 6px; display: block; background: #000; }
-  #results .meta { color: var(--dim); font-size: 13px; margin: 8px 0; }
-  .chips span { display: inline-block; padding: 1px 7px; margin: 0 4px 4px 0; border-radius: 10px; background: #2c303a; font-size: 12px; }
-  .slot { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
-  .slot label { color: var(--dim); font-size: 12px; width: 44px; }
-  .slot input { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: #0b0c0f; color: var(--fg); }
-  #results .row { display: flex; gap: 6px; margin-top: 8px; }
-  #results .row button { padding: 6px 12px; font: 600 13px system-ui, sans-serif; border: 0; border-radius: 8px; background: var(--acc); color: #000; cursor: pointer; }
-  #results .row .ghost { background: #2c303a; color: var(--fg); }
+  :root {
+    --bg: #0a0b0e;
+    --bg-elev: #111317;
+    --fg: #e8e9eb;
+    --dim: #888c96;
+    --line: #23262d;
+    --acc: #ffd600;
+    --acc-hover: #ffe64d;
+    --acc-dim: rgba(255, 214, 0, 0.15);
+    --card: #15181d;
+    --input-bg: #0d0f12;
+    --success: #4ade80;
+    --error: #f87171;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    --shadow-hover: 0 8px 32px rgba(0,0,0,0.5);
+    --transition: 0.2s ease;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f8f9fa;
+      --bg-elev: #ffffff;
+      --fg: #1d1f23;
+      --dim: #6b6f78;
+      --line: #e1e4e8;
+      --acc: #eab308;
+      --acc-hover: #facc15;
+      --acc-dim: rgba(234, 179, 8, 0.15);
+      --card: #ffffff;
+      --input-bg: #ffffff;
+      --shadow: 0 4px 24px rgba(0,0,0,0.08);
+      --shadow-hover: 0 8px 32px rgba(0,0,0,0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; display: flex; flex-direction: column; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .top { background: var(--bg-elev); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 100; }
+  .top-in { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  .home { font-weight: 700; font-size: 1.1rem; color: var(--fg); }
+  .home:hover { text-decoration: none; color: var(--acc); }
+  .top nav { display: flex; gap: 16px; flex: 1; justify-content: center; }
+  .top nav a { color: var(--dim); font-size: 14px; padding: 6px 10px; border-radius: 6px; }
+  .top nav a:hover { color: var(--fg); background: var(--acc-dim); text-decoration: none; }
+  .nav-sep { width: 1px; height: 24px; background: var(--line); margin: 0 8px; }
+  .ext { color: var(--dim); font-size: 14px; }
+  .ext:hover { color: var(--acc); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px; flex: 1; width: 100%; }
+  article { animation: fadeIn 0.4s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .hero { text-align: center; padding: 24px 0 32px; }
+  .hero h1 { margin: 0 0 12px; font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; background: linear-gradient(135deg, var(--fg) 0%, var(--acc) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .lede { margin: 0 auto 8px; max-width: 640px; color: var(--dim); font-size: 1.1rem; }
+  .status-line { margin: 0; color: var(--dim); font-size: 13px; font-family: ui-monospace, monospace; }
+  .demo { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; margin-bottom: 40px; }
+  .demo-title { margin: 0 0 6px; font-size: 1.3rem; font-weight: 700; }
+  .sub { margin: 0 0 20px; color: var(--dim); font-size: 14px; }
+  #f { display: flex; gap: 12px; max-width: 720px; margin: 0 auto 16px; }
+  #q { flex: 1; min-width: 0; padding: 14px 18px; font-size: 16px; border-radius: var(--radius-sm); border: 2px solid var(--line); background: var(--input-bg); color: var(--fg); transition: border-color var(--transition), box-shadow var(--transition); }
+  #q:focus { outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-dim); }
+  #q::placeholder { color: var(--dim); opacity: 0.7; }
+  #f button { padding: 0 24px; border: 0; border-radius: var(--radius-sm); background: var(--acc); color: #000; font: 600 15px system-ui, sans-serif; cursor: pointer; transition: background var(--transition), transform 0.1s; white-space: nowrap; }
+  #f button:hover:not(:disabled) { background: var(--acc-hover); }
+  #f button:active:not(:disabled) { transform: scale(0.98); }
+  #f button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #status { color: var(--dim); min-height: 1.4em; font-size: 14px; text-align: center; margin: 8px 0 16px; }
+  .loader { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px; }
+  .spin { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .lt { width: 100%; max-width: 400px; }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: var(--acc); border-radius: 2px; transition: width 0.3s ease; }
+  .bar i.det { transition: width 0.1s linear; }
+  .loader.done { display: none; }
+  #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition); position: relative; overflow: hidden; }
+  .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover); border-color: var(--acc); }
+  .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--acc), transparent); opacity: 0; transition: opacity var(--transition); }
+  .card:hover::before { opacity: 1; }
+  .card canvas { width: 100%; height: auto; border-radius: 8px; display: block; background: #000; cursor: pointer; transition: transform 0.3s ease; }
+  .card:hover canvas { transform: scale(1.01); }
+  .meta { color: var(--dim); font-size: 12px; margin: 10px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .how { color: var(--acc); font-weight: 500; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .chips span { display: inline-block; padding: 3px 10px; border-radius: 100px; background: var(--acc-dim); color: var(--acc); font-size: 11px; font-weight: 500; font-family: ui-monospace, monospace; }
+  .slot { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  .slot label { color: var(--dim); font-size: 12px; width: 50px; flex-shrink: 0; }
+  .slot input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--input-bg); color: var(--fg); font-size: 13px; transition: border-color var(--transition); }
+  .slot input:focus { outline: none; border-color: var(--acc); }
+  .slot input[data-edited="1"] { border-color: var(--acc); }
+  .row { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .row button { flex: 1; padding: 10px 16px; font: 600 13px system-ui, sans-serif; border: 0; border-radius: var(--radius-sm); background: var(--acc); color: #000; cursor: pointer; transition: background var(--transition), transform 0.1s; }
+  .row button:hover { background: var(--acc-hover); }
+  .row button:active { transform: scale(0.98); }
+  .row .ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  .row .ghost:hover { background: var(--acc-dim); border-color: var(--acc); color: var(--acc); }
+  .prose { max-width: 800px; margin: 40px auto; line-height: 1.7; }
+  .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 32px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .prose h3 { font-size: 1.1rem; font-weight: 600; margin: 24px 0 12px; }
+  .prose p { color: var(--dim); margin: 0 0 16px; }
+  .prose a { color: var(--acc); }
+  .steps { padding-left: 20px; margin: 16px 0; }
+  .steps li { margin: 10px 0; color: var(--fg); }
+  .steps li b { color: var(--acc); }
+  .wide { margin: 24px -20px; }
+  .shot { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); }
+  .diagram { width: 100%; max-width: 980px; height: auto; }
+  .arr { fill: none; stroke: var(--dim); stroke-width: 2; marker-end: url(#ah); }
+  .grp { fill: none; stroke: var(--line); stroke-width: 1; }
+  .box { fill: var(--card); stroke: var(--line); }
+  .box.data { fill: var(--acc-dim); stroke: var(--acc); }
+  .box.model { fill: #1e293b; stroke: #334155; }
+  .box.out { fill: #0f172a; stroke: var(--acc); }
+  .sm { font: 11px system-ui; fill: var(--dim); }
+  footer { background: var(--bg-elev); border-top: 1px solid var(--line); padding: 20px 0; margin-top: 40px; }
+  footer .wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 20px; }
+  footer a { color: var(--dim); font-size: 13px; }
+  footer a:hover { color: var(--acc); }
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--card); border: 1px solid var(--line); padding: 12px 20px; border-radius: var(--radius); box-shadow: var(--shadow); z-index: 1000; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+  .toast.success { border-color: var(--success); }
+  .toast.error { border-color: var(--error); }
+  @media (max-width: 640px) {
+    .top-in { gap: 12px; padding: 12px 16px; }
+    .top nav { display: none; }
+    .demo { padding: 20px 16px; }
+    #f { flex-direction: column; }
+    #f button { width: 100%; }
+    .hero { padding: 16px 0 24px; }
+    .wrap { padding: 20px 16px; }
+    .card { padding: 12px; }
+  }
+  .examples { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 12px 0 0; }
+  .example-btn { padding: 6px 12px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 100px; color: var(--dim); cursor: pointer; transition: all var(--transition); }
+  .example-btn:hover { background: var(--acc-dim); border-color: var(--acc); color: var(--acc); text-decoration: none; }
 </style>
 </head>
 <body>
 <nav class="top"><div class="top-in">
   <a class="home" href="/">CV Projects</a><span class="sp"></span>
-  <a href="#demo">Demo</a><a href="#how">How it works</a><a class="hide-sm" href="#papers">Papers</a>
-  <span class="nav-sep"></span><a class="ext" href="https://github.com/avbiswas/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a><a class="ext" href="https://www.youtube.com/@avb_fj" target="_blank" rel="noopener">YouTube</a>
+  <nav><a href="#demo">Demo</a><a href="#how">How it works</a><a class="hide-sm" href="#papers">Papers</a></nav>
+  <span class="nav-sep"></span><a class="ext" href="https://github.com/theneelbuilds/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a>
+  <!--<a class="ext" href="https://www.youtube.com/@avb_fj" target="_blank" rel="noopener">YouTube</a>-->
 </div></nav>
 
 <main class="wrap">
 <article>
 <header class="hero prose">
-  <h1>Meme search</h1>
+  <h1>Meme Search</h1>
   <p class="lede">Describe a situation in words. The search finds a blank meme template that fits it and puts your words into the text boxes.</p>
-  <p class="status-line">Model: CLIP ViT-B/16, fine-tuned · Data: MemeCap (6,416 memes; 2,000 templates in this demo) · Runs in your browser</p>
+  <p class="status-line">Model: CLIP ViT-B/16, fine-tuned · Data: MemeCap (6,416 memes; 1,231 templates in this demo) · Runs entirely in your browser</p>
 </header>
 
 <section class="demo" id="demo">
   <h2 class="demo-title">Try it</h2>
-  <p class="sub">The first visit downloads the text encoder (127 MB) and the template index (5 MB). Your browser keeps them for the next visit. Your text stays on your computer.</p>
+  <p class="sub">First visit downloads the text encoder (~127 MB) and template index (~5 MB). Your browser caches them for future visits. Your text never leaves your computer.</p>
   <form id="f">
     <input id="q" placeholder="my code finally compiled after 6 hours of debugging" autocomplete="off">
     <button id="go" disabled>Search</button>
   </form>
+  <div class="examples" id="examples">
+    <button type="button" class="example-btn" data-q="when the test passes but you don't know why">Test passes mysteriously</button>
+    <button type="button" class="example-btn" data-q="monday morning meeting that could have been an email">Useless meeting</button>
+    <button type="button" class="example-btn" data-q="debugging for 5 hours and it was a typo">Typo bug</button>
+    <button type="button" class="example-btn" data-q="deploying on friday afternoon">Friday deploy</button>
+  </div>
   <div class="loader" id="loader"><div class="spin"></div><div class="lt"><div id="status">Loading model…</div><div class="bar"><i id="bar"></i></div></div></div>
   <div id="results"></div>
 </section>
@@ -92,7 +219,7 @@
   <li><b>Save the text boxes.</b> We keep the position, line height and color of each box, so new text can go back in the same place.</li>
   <li><b>Fine-tune CLIP.</b> We train CLIP ViT-B/16 on pairs of (blank template, caption), so it learns to match situations with pictures that have no text.</li>
   <li><b>Build the index.</b> We save one 512-number vector for each template in one flat file.</li>
-  <li><b>Pick the web subset.</b> We keep 2,000 of the 6,416 templates: k-means picks them so that every kind of meme stays in.</li>
+  <li><b>Pick the web subset.</b> We keep 1,231 of the 6,416 templates that have both raw and clean versions.</li>
 </ol>
 <h3>Inferencing (online, in your browser)</h3>
 <ol class="steps">
@@ -120,6 +247,5 @@
   Templates come from Reddit posts in the MemeCap dataset, shown for research and learning. To remove an image, contact us on the X account.
 </div></footer>
 <script type="module" src="app.js"></script>
-<script src="/glossary.js" defer></script>
 </body>
 </html>

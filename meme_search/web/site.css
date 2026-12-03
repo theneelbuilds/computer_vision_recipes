@@ -1,0 +1,74 @@
+/* Base styles for CV Projects */
+:root {
+  --bg: #f8f9fa;
+  --bg-elev: #ffffff;
+  --fg: #1d1f23;
+  --dim: #6b6f78;
+  --line: #e1e4e8;
+  --acc: #eab308;
+  --acc-hover: #facc15;
+  --acc-dim: rgba(234, 179, 8, 0.15);
+  --card: #ffffff;
+  --input-bg: #ffffff;
+  --success: #22c55e;
+  --error: #ef4444;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 4px 24px rgba(0,0,0,0.08);
+  --shadow-hover: 0 8px 32px rgba(0,0,0,0.12);
+  --transition: 0.2s ease;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0b0e;
+    --bg-elev: #111317;
+    --fg: #e8e9eb;
+    --dim: #888c96;
+    --line: #23262d;
+    --acc: #ffd600;
+    --acc-hover: #ffe64d;
+    --acc-dim: rgba(255, 214, 0, 0.15);
+    --card: #15181d;
+    --input-bg: #0d0f12;
+    --success: #4ade80;
+    --error: #f87171;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    --shadow-hover: 0 8px 32px rgba(0,0,0,0.5);
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body { font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; }
+a { color: var(--acc); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; height: auto; display: block; }
+button { font-family: inherit; }
+input { font-family: inherit; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
+.prose { max-width: 800px; margin: 40px auto; line-height: 1.7; }
+.prose h2 { font-size: 1.5rem; font-weight: 700; margin: 32px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.prose h3 { font-size: 1.1rem; font-weight: 600; margin: 24px 0 12px; }
+.prose p { color: var(--dim); margin: 0 0 16px; }
+.prose a { color: var(--acc); }
+.steps { padding-left: 20px; margin: 16px 0; }
+.steps li { margin: 10px 0; color: var(--fg); }
+.steps li b { color: var(--acc); }
+.wide { margin: 24px -20px; }
+.shot { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); }
+figcaption { color: var(--dim); font-size: 13px; text-align: center; margin-top: 8px; }
+.diagram { width: 100%; max-width: 980px; height: auto; }
+.arr { fill: none; stroke: var(--dim); stroke-width: 2; marker-end: url(#ah); }
+.grp { fill: none; stroke: var(--line); stroke-width: 1; }
+.box { fill: var(--card); stroke: var(--line); }
+.box.data { fill: var(--acc-dim); stroke: var(--acc); }
+.box.model { fill: #1e293b; stroke: #334155; }
+.box.out { fill: #0f172a; stroke: var(--acc); }
+.sm { font: 11px system-ui; fill: var(--dim); }
+.toast { position: fixed; bottom: 24px; right: 24px; background: var(--card); border: 1px solid var(--line); padding: 12px 20px; border-radius: var(--radius); box-shadow: var(--shadow); z-index: 1000; animation: slideIn 0.3s ease; }
+@keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+.toast.success { border-color: var(--success); }
+.toast.error { border-color: var(--error); }
+@media (max-width: 640px) {
+  .wrap { padding: 20px 16px; }
+  .prose { margin: 24px auto; }
+}

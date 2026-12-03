@@ -173,16 +173,42 @@ def main():
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
     quantize_dynamic(onnx_path, q_path, weight_type=QuantType.QInt8)
+
+    # transformers.js asks for text_model_fp16.onnx when dtype="fp16" (see app.js).
+    fp16_path = f"{mdir}/onnx/text_model_fp16.onnx"
+    try:
+        import onnx
+        from onnxconverter_common import float16 as onnx_float16
+
+        m16 = onnx_float16.convert_float_to_float16(
+            onnx.load(onnx_path), keep_io_types=True
+        )
+        onnx.save(m16, fp16_path)
+    except Exception as e:
+        print(
+            f"fp16 export skipped ({type(e).__name__}: {e}); "
+            "install onnx onnxconverter-common, or change app.js to dtype 'fp32'"
+        )
+
     feeds = {
         "input_ids": x["input_ids"].numpy(),
         "attention_mask": x["attention_mask"].numpy(),
     }
-    for p in (onnx_path, q_path):
-        e = ort.InferenceSession(p).run(["text_embeds"], feeds)[0]
-        e = e / np.linalg.norm(e, axis=-1, keepdims=True)
-        print(
-            f"{os.path.basename(p)}: {os.path.getsize(p) / 1e6:.0f} MB, cosine vs torch {(e * ref.numpy()).sum(-1).round(4).tolist()}"
-        )
+    for p in (onnx_path, q_path, fp16_path):
+        if not os.path.exists(p):
+            continue
+        try:
+            e = ort.InferenceSession(p).run(["text_embeds"], feeds)[0]
+            e = e / np.linalg.norm(e, axis=-1, keepdims=True)
+            cos = (e * ref.numpy()).sum(-1)
+            print(
+                f"{os.path.basename(p)}: {os.path.getsize(p) / 1e6:.0f} MB, cosine vs torch {cos.round(4).tolist()}"
+            )
+            if p == fp16_path and cos.min() < 0.99:
+                print("fp16 output mismatch; removing it so the page uses fp32")
+                os.remove(p)
+        except Exception as e:
+            print(f"{os.path.basename(p)}: check failed ({type(e).__name__}: {e})")
 
     # 4. template embeddings, slots, thumbnails
     clean, lay = f"{ROOT}/out/clean", f"{ROOT}/out/layout"

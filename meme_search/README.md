@@ -20,10 +20,14 @@ Data: [MemeCap](https://github.com/eujhwang/meme-cap) in `raw/` (6,416 images; 5
 LaMa weights: `models/big-lama.pt` from `huggingface.co/fashn-ai/LaMa`.
 
 ```bash
-python remove_text.py --n 0 --shard 0/6      # run 6 shards in parallel on a GPU (~30 min on an A100)
-python train_clip.py --epochs 10 --out runs/clip_b16
+python remove_text.py --shard 0/2 --bs 8      # one process per GPU; resume-safe
+python train_clip.py --epochs 10 --bs 128 --lr 1e-5 --out runs/clip_b16
 python search.py "my code finally compiled after 6 hours of debugging" --ckpt runs/clip_b16/best.pt
 ```
+
+`remove_text.py` is resume-safe. For a quick run, `--split test` cleans only the
+559 test images; `train_clip.py` now refuses to report "test" numbers unless the
+whole test split is cleaned (no silent trainval fallback).
 
 ## Browser demo (transformers.js)
 
@@ -32,12 +36,18 @@ python web/export_web.py                       # fine-tuned text encoder -> ONNX
 python web/serve.py                            # then open http://127.0.0.1:8000
 ```
 Text filling: one text box gets the full query, shortened (stopwords, then least CLIP-important words dropped) if it doesn't fit;
-templates with several boxes get one line per box from an LLM (`openai/gpt-6-luna` via OpenRouter, reasoning off,
-~$0.0001 per meme). `serve.py` makes that call so the `OPENROUTER_API_KEY` never reaches the page; without a key it falls back to keywords.
-Only the CLIP text encoder runs in the browser (254 MB fp32 ONNX; the int8 version is 64 MB but drifts to cosine ~0.96, so the demo uses fp32).
-Template image embeddings are precomputed. Search ~0.2 s, including leave-one-out word importance.
+templates with several boxes get one line per box from a free OpenRouter vision model
+(`google/gemma-4-26b-a4b-it:free` by default) when you click **AI fill**. `serve.py` makes that call so the
+`OPENROUTER_API_KEY` never reaches the page; without a key (or on a static server) it falls back to keywords.
+Only the CLIP text encoder runs in the browser (121 MB fp16 ONNX; the int8 version is 61 MB but drifts to
+cosine ~0.96, so the demo uses fp16). Template image embeddings are precomputed. Search ~0.2 s, including
+leave-one-out word importance.
 
 ## Results (ViT-B-16, 559 test memes, text→image Recall@10)
+
+Numbers below are from a full run on all 6,416 images. A run on a subset (e.g.
+1,231 cleaned images) will be lower, and is only comparable if the 559 test
+images are cleaned too.
 
 | | meaning | title | literal |
 |---|---|---|---|

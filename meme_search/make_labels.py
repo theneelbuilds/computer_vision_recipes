@@ -62,7 +62,7 @@ def load_meta():
 @torch.no_grad()
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="ViT-L-14:openai")
+    ap.add_argument("--model", default="ViT-B-16:openai")
     ap.add_argument("--bs", type=int, default=32)
     args = ap.parse_args()
     name, pt = args.model.split(":")

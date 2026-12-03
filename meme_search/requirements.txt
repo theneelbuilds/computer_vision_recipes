@@ -1,0 +1,21 @@
+# Meme search dependencies (Kaggle/Colab already ship a CUDA build of torch).
+# Install with:  pip install -r meme_search/requirements.txt
+
+open-clip-torch
+transformers>=4.45
+timm
+pillow
+numpy
+requests
+
+# Browser export (fp32/fp16/int8 ONNX)
+onnx
+onnxruntime
+onnxconverter-common
+
+# Optional: fetch the MemeCap image zip from Google Drive
+gdown
+
+# Optional: FiftyOne OSS browsing + free OpenRouter VLM labels
+# fiftyone
+# openai

@@ -6,6 +6,7 @@ python fiftyone_meme.py --brain                  # CLIP embeddings, UMAP map, te
 python fiftyone_meme.py --eval --ckpt runs/clip_b16/best.pt   # zero-shot vs fine-tuned, top-1 / top-3 hit
 python fiftyone_meme.py --launch
 Env: OPENROUTER_API_KEY, VLM=<free vision model id, ends with :free>
+(default VLM: google/gemma-4-26b-a4b-it:free)
 """
 
 import argparse
@@ -105,7 +106,7 @@ def label(limit):
         base_url="https://openrouter.ai/api/v1",
         api_key=os.environ["OPENROUTER_API_KEY"],
     )
-    model = os.environ["VLM"]
+    model = os.environ.get("VLM", "google/gemma-4-26b-a4b-it:free")
     ds = get_ds()
     done = {}
     if LABELS.exists():
