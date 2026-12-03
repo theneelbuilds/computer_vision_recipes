@@ -44,6 +44,8 @@ class Index:
         ckpt=None,
         clean_dir=f"{ROOT}/out/clean",
         cache=f"{ROOT}/out/index.pt",
+        topic_weight=0.35,
+        agent_weight=0.25,
     ):
         name, pt = model.split(":")
         self.model, _, self.pre = open_clip.create_model_and_transforms(
@@ -53,24 +55,97 @@ class Index:
             self.model.load_state_dict(torch.load(ckpt, map_location="cpu"))
         self.model = self.model.to(dev).eval()
         self.tok = open_clip.get_tokenizer(name)
-        key = f"{model}|{ckpt}"
-        if os.path.exists(cache) and torch.load(cache)["key"] == key:
-            c = torch.load(cache)
-            self.files, self.emb = c["files"], c["emb"].to(dev)
+        self.files = sorted(
+            f
+            for f in os.listdir(clean_dir)
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        )
+        key = f"{model}|{ckpt}|{len(self.files)}"
+        cached = torch.load(cache) if os.path.exists(cache) else None
+        if cached and cached["key"] == key and cached["files"] == self.files:
+            self.emb = cached["emb"].to(dev)
+        else:
+            embs = []
+            with torch.no_grad():
+                for i in range(0, len(self.files), 64):
+                    b = torch.stack(
+                        [
+                            self.pre(Image.open(f"{clean_dir}/{f}").convert("RGB"))
+                            for f in self.files[i : i + 64]
+                        ]
+                    )
+                    embs.append(self.model.encode_image(b.to(dev)).float())
+            self.emb = F.normalize(torch.cat(embs), dim=-1)
+            torch.save({"key": key, "files": self.files, "emb": self.emb.cpu()}, cache)
+        self.topic_weight = topic_weight
+        self.agent_weight = agent_weight
+        self._load_topics()
+
+    def _load_agent_topics(self):
+        """Free-form topics from fiftyone_meme.py --label (only the labeled subset)."""
+        self.agent_emb = None
+        self.agent_mask = None
+        path = None
+        for p in (
+            f"{ROOT}/voxel51_100/agent_labels.jsonl",
+            f"{ROOT}/../voxel51_100/agent_labels.jsonl",
+        ):
+            if os.path.exists(p):
+                path = p
+                break
+        if not path:
             return
-        self.files = sorted(os.listdir(clean_dir))
-        embs = []
-        with torch.no_grad():
-            for i in range(0, len(self.files), 64):
-                b = torch.stack(
-                    [
-                        self.pre(Image.open(f"{clean_dir}/{f}").convert("RGB"))
-                        for f in self.files[i : i + 64]
-                    ]
-                )
-                embs.append(self.model.encode_image(b.to(dev)).float())
-        self.emb = F.normalize(torch.cat(embs), dim=-1)
-        torch.save({"key": key, "files": self.files, "emb": self.emb.cpu()}, cache)
+        by_stem = {}
+        for line in open(path):
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            topics = [t for t in (d.get("topics") or []) if t]
+            if topics:
+                by_stem[os.path.splitext(os.path.basename(d.get("file", "")))[0]] = topics
+        if not by_stem:
+            return
+        n_top = max(len(v) for v in by_stem.values())
+        dim = self.emb.shape[-1]
+        emb = torch.zeros(len(self.files), n_top, dim, device=dev)
+        mask = torch.zeros(len(self.files), n_top, dtype=torch.bool, device=dev)
+        for i, f in enumerate(self.files):
+            topics = by_stem.get(os.path.splitext(f)[0])
+            if not topics:
+                continue
+            e = self.text([f"a meme about {t}" for t in topics])
+            emb[i, : len(e)] = e
+            mask[i, : len(e)] = True
+        self.agent_emb, self.agent_mask = emb, mask
+
+    def _load_topics(self):
+        """Optional topic rerank (the video's +CLIP topic score).
+
+        labels/memes_full.json is written by make_labels.py for every image it
+        sees. Missing files simply get a zero topic score, so this never breaks
+        search before the labels are regenerated on the full dataset.
+        """
+        self._load_agent_topics()
+        path = f"{ROOT}/labels/memes_full.json"
+        self.topic_mat = None
+        self.topic_emb = None
+        if not os.path.exists(path):
+            return
+        try:
+            from make_labels import TOPICS
+        except Exception:
+            return
+        keys = list(TOPICS)
+        full = json.load(open(path))
+        rows = []
+        for f in self.files:
+            rec = full.get(f) or full.get(os.path.splitext(f)[0]) or {}
+            scores = rec.get("topic_scores") or {}
+            rows.append([float(scores.get(k, 0.0)) for k in keys])
+        self.topic_mat = torch.tensor(rows, dtype=torch.float32, device=dev)
+        # One embedding per topic, using the same descriptive text as make_labels.py.
+        self.topic_emb = self.text([f"a meme about {TOPICS[k]}" for k in keys])
 
     @torch.no_grad()
     def text(self, texts):
@@ -79,8 +154,20 @@ class Index:
         )
 
     def search(self, query, k=5):
-        s = (self.text([query]) @ self.emb.T)[0]
-        top = s.topk(k)
+        q = self.text([query])
+        s = (q @ self.emb.T)[0]
+        if self.topic_weight and self.topic_mat is not None:
+            # CLIP zero-shot distribution over topics, then the image's topic
+            # distribution. This is the rerank that took top-3 from 70% to 80%.
+            tq = (100 * (q @ self.topic_emb.T)[0]).softmax(-1)
+            s = s + self.topic_weight * (self.topic_mat @ tq)
+        if self.agent_weight and self.agent_emb is not None:
+            # Free-form agent topics for the labeled subset; max over each
+            # template's topics, then add to the CLIP score.
+            sims = torch.einsum("d,ntd->nt", q[0], self.agent_emb)
+            sims = sims.masked_fill(~self.agent_mask, -1.0)
+            s = s + self.agent_weight * sims.max(1).values.clamp(min=0)
+        top = s.topk(min(k, len(self.files)))
         return [
             (self.files[i], float(v))
             for v, i in zip(top.values.tolist(), top.indices.tolist())
@@ -231,8 +318,31 @@ def shorten_to_fit(query, slot, importance, img):
     return query
 
 
-def llm_fill(query, slots, img, model=LLM_MODEL):
-    """Multi-box templates: an LLM sees the template + box positions and writes one line per box."""
+def agent_meta(name):
+    """Optional structured labels from fiftyone_meme.py --label.
+
+    voxel51_100/agent_labels.jsonl has {file, moods, topics, search_queries,
+    text_slots, tone}. Match by stem so .png (agent) and .webp (browser) work.
+    """
+    stem = os.path.splitext(os.path.basename(name))[0]
+    for path in (
+        f"{ROOT}/voxel51_100/agent_labels.jsonl",
+        f"{ROOT}/../voxel51_100/agent_labels.jsonl",
+    ):
+        if not os.path.exists(path):
+            continue
+        for line in open(path):
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            if os.path.splitext(os.path.basename(d.get("file", "")))[0] == stem:
+                return d
+    return {}
+
+
+def llm_fill(query, slots, img, model=LLM_MODEL, meta=None):
+    """Multi-box templates: a VLM sees the template + instructions and writes one line per box."""
     import base64
     import io
 
@@ -245,15 +355,37 @@ def llm_fill(query, slots, img, model=LLM_MODEL):
     im.thumbnail((768, 768))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=85)
-    boxes = "\n".join(
-        f"Box {i + 1}: {where(s, img.width, img.height)} of the image, max {max_words(s)} words"
-        for i, s in enumerate(slots)
-    )
+
+    meta = meta or {}
+    tone = meta.get("tone") or "sarcastic, deadpan, self-deprecating"
+    moods = ", ".join(meta.get("moods") or []) or "frustration, resignation"
+    by_slot = {
+        int(s.get("slot", i + 1)): s
+        for i, s in enumerate(meta.get("text_slots") or [])
+    }
+    area = lambda s: (s["bbox"][2] - s["bbox"][0]) * (s["bbox"][3] - s["bbox"][1])
+    main = max(range(len(slots)), key=lambda i: area(slots[i]))
+    boxes = []
+    for i, s in enumerate(slots):
+        a = by_slot.get(i + 1, {})
+        role = a.get("role") or (
+            "main caption (setup or punchline)"
+            if i == main
+            else "short reaction/label"
+        )
+        pos = a.get("position") or where(s, img.width, img.height)
+        words = a.get("max_words") or max_words(s)
+        boxes.append(f"Box {i + 1} ({pos}): {role}, max {words} words")
+
     prompt = (
-        f'This is a blank meme template. Write meme text for it about this situation: "{query}"\n'
-        f"The template has {len(slots)} text boxes:\n{boxes}\n"
-        "Use what is happening in the picture and give each box the role it plays in this meme format. "
-        "Keep it short and funny. Answer only in this format, one line per box:\n"
+        f'Write meme text for this template about this situation: "{query}"\n'
+        f"Tone: {tone}\n"
+        f"Moods: {moods}\n"
+        f"The template has {len(slots)} text boxes:\n"
+        + "\n".join(boxes)
+        + "\nUse what is happening in the picture and give each box the role it plays "
+        "in this meme format. Keep it short and funny. Answer only in this format, "
+        "one line per box:\n"
         + "\n".join(f"Box {i + 1}: <text>" for i in range(len(slots)))
     )
     payload = {
@@ -312,12 +444,12 @@ def llm_fill(query, slots, img, model=LLM_MODEL):
     return texts
 
 
-def fill_slots(query, slots, importance, img, model=LLM_MODEL):
+def fill_slots(query, slots, importance, img, model=LLM_MODEL, meta=None):
     """One box: full query, shortened by importance if it doesn't fit. Several boxes: LLM (keyword fallback)."""
     if len(slots) == 1:
         return [shorten_to_fit(query, slots[0], importance, img)], "query"
     try:
-        return llm_fill(query, slots, img, model), "llm"
+        return llm_fill(query, slots, img, model, meta=meta), "llm"
     except Exception as e:  # no key / network / bad answer -> old behaviour
         print(f"  LLM fill failed ({type(e).__name__}: {e}); using keywords")
         area = lambda s: (s["bbox"][2] - s["bbox"][0]) * (s["bbox"][3] - s["bbox"][1])
@@ -395,8 +527,25 @@ def main():
     ap.add_argument(
         "--llm", default=LLM_MODEL, help="OpenRouter model for multi-box templates"
     )
+    ap.add_argument(
+        "--topic-weight",
+        type=float,
+        default=0.35,
+        help="topic rerank weight added to CLIP score (0 disables; needs labels/memes_full.json)",
+    )
+    ap.add_argument(
+        "--agent-weight",
+        type=float,
+        default=0.25,
+        help="agent-topic rerank weight (0 disables; needs voxel51_100/agent_labels.jsonl)",
+    )
     args = ap.parse_args()
-    idx = Index(args.model, args.ckpt)
+    idx = Index(
+        args.model,
+        args.ckpt,
+        topic_weight=args.topic_weight,
+        agent_weight=args.agent_weight,
+    )
     os.makedirs(args.out, exist_ok=True)
     for r, (f, score) in enumerate(idx.search(args.query, args.k)):
         stem = os.path.splitext(f)[0]
@@ -404,7 +553,9 @@ def main():
         lay = json.load(open(f"{ROOT}/out/layout/{stem}.json"))
         slots = group_slots(lay["text"], img.height) or [default_slot(img)]
         imp = idx.word_importance(args.query, f)
-        texts, how = fill_slots(args.query, slots, imp, img, args.llm)
+        texts, how = fill_slots(
+            args.query, slots, imp, img, args.llm, meta=agent_meta(f)
+        )
         render(img, slots, texts).save(f"{args.out}/{r + 1}_{stem}.png")
         json.dump(
             {

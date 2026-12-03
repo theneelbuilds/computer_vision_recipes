@@ -13,17 +13,29 @@ query ──CLIP──> best text-free template ──> slots (from OCR boxes) �
 | 0 | `baseline.py` | Zero-shot CLIP retrieval on the original MemeCap memes |
 | 1 | `remove_text.py` | Florence-2 OCR (text + boxes) → mask → LaMa inpaint. Writes `out/clean/` (templates) and `out/layout/` (text boxes, font size, colors) |
 | 2 | `train_clip.py` | Fine-tune CLIP on clean template ↔ MemeCap captions; evaluates text→meme retrieval |
-| 3 | `search.py` | Query → top-k templates, groups OCR lines into slots, pre-fills them (full query in the main slot, most important words found by CLIP leave-one-out in the others) |
-| — | `make_labels.py` | Zero-shot topic labels + metadata export (CSV / FiftyOne JSON) for dataset browsing |
+| 3 | `search.py` | Query → top-k templates (CLIP + optional topic rerank), groups OCR lines into slots, pre-fills them (full query in the main slot, most important words found by CLIP leave-one-out in the others) |
+| 4 | `write_jokes.py` | Same retrieval, then asks a VLM to write one line per slot using the agent's moods/topics/slot roles, and renders the finished meme |
+| — | `make_labels.py` | Zero-shot topic labels + metadata export (CSV / FiftyOne JSON); powers the topic rerank |
 
 Data: [MemeCap](https://github.com/eujhwang/meme-cap) in `raw/` (6,416 images; 5,823 trainval, 559 test).
 LaMa weights: `models/big-lama.pt` from `huggingface.co/fashn-ai/LaMa`.
 
 ```bash
-python remove_text.py --shard 0/2 --bs 8      # one process per GPU; resume-safe
+python remove_text.py --n 0 --shard 0/2 --bs 8   # one process per GPU; resume-safe
+python make_labels.py --model ViT-B-16:openai     # topic labels for the rerank
 python train_clip.py --epochs 10 --bs 128 --lr 1e-5 --out runs/clip_b16
 python search.py "my code finally compiled after 6 hours of debugging" --ckpt runs/clip_b16/best.pt
+python write_jokes.py "my code finally compiled after 6 hours of debugging" --ckpt runs/clip_b16/best.pt
 ```
+
+`search.py` adds a topic score on top of the CLIP score when
+`labels/memes_full.json` exists (the video's 70% → 80% top-3 rerank).
+`--topic-weight 0` disables it.
+
+`write_jokes.py` is the final pipeline step: the VLM prompt contains the user
+query, the agent's tone/moods/topics, and one role per text box, then the answer
+is drawn back into the template at the OCR boxes. Without an API key it falls
+back to the keyword fill.
 
 `remove_text.py` is resume-safe. For a quick run, `--split test` cleans only the
 559 test images; `train_clip.py` now refuses to report "test" numbers unless the

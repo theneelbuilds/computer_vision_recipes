@@ -102,14 +102,35 @@ You should see 2 × Tesla T4.
 ## Step 2 — annotations, images, LaMa
 
 ```python
-import os
+import glob, os, subprocess
+
 os.makedirs("meme_search/raw", exist_ok=True)
 
 # MemeCap annotations (no images in this repo)
-!git clone --depth 1 https://github.com/eujhwang/meme-cap.git meme_search/raw/meme-cap
+if not os.path.exists("meme_search/raw/meme-cap/data/memes-trainval.json"):
+    subprocess.run(
+        ["git", "clone", "--depth", "1",
+         "https://github.com/eujhwang/meme-cap.git", "meme_search/raw/meme-cap"],
+        check=True,
+    )
 
-# Images: Kaggle Dataset attached as "memecap-images"
-!cd meme_search/raw && unzip -q -o /kaggle/input/memecap-images/memes.zip
+# Images: your Kaggle dataset may contain either an unzipped memes/ folder
+# or a memes.zip. Handle both, and link instead of copying 1.7 GB.
+target = "meme_search/raw/memes"
+memes_dirs = [p for p in glob.glob("/kaggle/input/**/memes", recursive=True)
+              if os.path.isdir(p)]
+memes_zips = glob.glob("/kaggle/input/**/memes.zip", recursive=True)
+
+if os.path.exists(target):
+    print("already present:", target)
+elif memes_dirs:
+    os.symlink(memes_dirs[0], target)
+    print("symlinked", memes_dirs[0], "->", target)
+elif memes_zips:
+    subprocess.run(["unzip", "-q", "-o", memes_zips[0], "-d", "meme_search/raw"], check=True)
+    print("unzipped", memes_zips[0])
+else:
+    raise FileNotFoundError("No memes/ folder or memes.zip under /kaggle/input")
 
 # LaMa inpainting weights (~205 MB)
 !mkdir -p meme_search/models
@@ -145,6 +166,10 @@ Do not continue until it is correct.
 
 This runs **one process per GPU**. Two shards is the safe default on 16 GB T4s.
 
+> **Important:** `--n 0` means all images. The old script defaulted to
+> `--n 20`, which is why a previous run stopped after 20 images. If you already
+> have 20 cleaned, that is fine: rerunning with `--n 0` resumes and keeps them.
+
 Create the script:
 
 ```python
@@ -158,9 +183,9 @@ export TOKENIZERS_PARALLELISM=false
 # FAST PATH: change --split all to --split test (only the 559 test images)
 SPLIT=all
 
-CUDA_VISIBLE_DEVICES=0 python meme_search/remove_text.py --split $SPLIT --shard 0/2 --bs 8 --out meme_search/out > shard0.log 2>&1 &
+CUDA_VISIBLE_DEVICES=0 python meme_search/remove_text.py --n 0 --split $SPLIT --shard 0/2 --bs 8 --out meme_search/out > shard0.log 2>&1 &
 P0=$!
-CUDA_VISIBLE_DEVICES=1 python meme_search/remove_text.py --split $SPLIT --shard 1/2 --bs 8 --out meme_search/out > shard1.log 2>&1 &
+CUDA_VISIBLE_DEVICES=1 python meme_search/remove_text.py --n 0 --split $SPLIT --shard 1/2 --bs 8 --out meme_search/out > shard1.log 2>&1 &
 P1=$!
 wait $P0 $P1
 echo "ALL DONE"
@@ -202,14 +227,16 @@ instead of silently reporting trainval numbers.
 
 ---
 
-## Step 5 — optional topic labels (for FiftyOne / browsing)
+## Step 5 — topic labels (needed for the video's topic rerank)
 
 ```python
 !python meme_search/make_labels.py --model "ViT-B-16:openai" --bs 64
 ```
 
 Writes `meme_search/labels/labels.csv`, `labels.json`, `memes_full.json`.
-Skip this if you only want the search model.
+`search.py` and `write_jokes.py` read `memes_full.json` and add a topic score
+on top of the CLIP score (the video's 70% → 80% top-3 rerank). Skip this only if
+you do not want topic rerank; search still works with `--topic-weight 0`.
 
 ---
 
@@ -248,6 +275,10 @@ No API key needed (keyword fill):
   --ckpt meme_search/runs/clip_b16/best.pt -k 3
 ```
 
+`search.py` adds the topic rerank when `labels/memes_full.json` exists. To see
+the difference, run once with `--topic-weight 0` and once with the default
+`0.35`; keep whichever gives better top-3 hits on your agent queries.
+
 With a **free** OpenRouter vision model (no paid access needed):
 
 ```python
@@ -276,7 +307,30 @@ cells. Use `os.environ[...] = ...` in a Python cell, as above.
 
 ---
 
-## Step 8 — export the browser demo
+## Step 8 — write jokes (the final pipeline step)
+
+`search.py` only pre-fills slots with the query/keywords. `write_jokes.py`
+does what the video shows: it gives the VLM the query, the agent's tone/moods/
+topics, one role per text box, and the template image, then renders the answer.
+
+```python
+!python meme_search/write_jokes.py "when the bug is in production but you're on vacation" \
+  --ckpt meme_search/runs/clip_b16/best.pt \
+  --llm "google/gemma-4-26b-a4b-it:free" -k 3
+```
+
+Outputs `meme_search/out/jokes/<rank>_<template>.png` and `.json`.
+Without `OPENROUTER_API_KEY`, or when the free model is rate-limited, it falls
+back to the keyword fill so you still get a rendered meme.
+
+Optional quality pass (the video's "what I'd do next"): generate 5 candidates
+per query and ask a judge model to score them. This is deliberately not wired
+in by default because free-tier limits make it slow; the structured prompt is
+already the biggest win.
+
+---
+
+## Step 9 — export the browser demo
 
 ```python
 !python meme_search/web/export_web.py --ckpt meme_search/runs/clip_b16/best.pt
@@ -301,7 +355,7 @@ Download `web_demo.zip` from the Kaggle output panel.
 
 ---
 
-## Step 9 — optional: 100-template FiftyOne subset
+## Step 10 — optional: 100-template FiftyOne subset
 
 Requires the labels from Step 5.
 
@@ -384,7 +438,8 @@ only want to browse.
 | Symptom | Fix |
 |---|---|
 | `raw/memes` has < 6416 files | Re-unzip `memes.zip`; check the Kaggle dataset path. |
-| `No cleaned test images` | Run `remove_text.py --split test ...` (or `--split all`). |
+| `No cleaned test images` | Run `remove_text.py --n 0 --split test ...` (or `--split all`). |
+| Only 20 images cleaned | You used the old default `--n 20`. Use `--n 0`; reruns resume and keep the 20. |
 | CUDA OOM in `remove_text.py` | `--bs 4`, 2 shards, or `GPU_MEM_FRAC=0.45`. |
 | Florence-2 OOM | Keep `Florence-2-base`; lower `--bs`. Do **not** switch to TrOCR — it has a different API. |
 | LaMa slow | It runs on CPU by design; 512 px canvas is expected. |

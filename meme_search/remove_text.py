@@ -142,7 +142,7 @@ def layout_entry(im_np, text, q):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=20, help="random sample size (0 = all)")
+    ap.add_argument("--n", type=int, default=0, help="random sample size (0 = all)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=f"{ROOT}/out")
     ap.add_argument("--compare", action="store_true")
