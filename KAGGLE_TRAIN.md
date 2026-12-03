@@ -448,6 +448,7 @@ only want to browse.
 | `QuickGELU mismatch` warning | Harmless; keep the same `--model` string for train/search/export. |
 | `weights_only` warning on `torch.load` | Harmless. |
 | Web demo 404 on `text_model_fp16.onnx` | Re-run `export_web.py` (it now writes a real fp16 ONNX). |
+| `'generator' object does not support the context manager protocol` | Latest FiftyOne returns a generator from `iter_samples`; pull the updated `fiftyone_meme.py` (or patch the two `with ... as it:` lines). |
 
 ---
 

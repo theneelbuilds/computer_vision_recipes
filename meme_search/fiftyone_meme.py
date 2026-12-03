@@ -51,17 +51,18 @@ def build():
         name=NAME,
     )
     meta = {r["filepath"]: r for r in csv.DictReader(open(ROOT / "metadata.csv"))}
-    with ds.iter_samples(autosave=True) as it:
-        for s in it:
-            r = meta.get(Path(s.filepath).name)
-            if not r:
-                continue
-            s["topic"] = fo.Classification(label=r["topic"])
-            s["title"] = r["title"]
-            s["original_text"] = r["original_text"]
-            s["memecap_img_caption"] = r["memecap_img_caption"]
-            s["memecap_meme_caption"] = r["memecap_meme_caption"]
-            s.tags.append(r["topic"])
+    # Newer FiftyOne returns a generator (the old context-manager form broke
+    # on Kaggle's Python 3.13 / latest FiftyOne).
+    for s in ds.iter_samples(autosave=True):
+        r = meta.get(Path(s.filepath).name)
+        if not r:
+            continue
+        s["topic"] = fo.Classification(label=r["topic"])
+        s["title"] = r["title"]
+        s["original_text"] = r["original_text"]
+        s["memecap_img_caption"] = r["memecap_img_caption"]
+        s["memecap_meme_caption"] = r["memecap_meme_caption"]
+        s.tags.append(r["topic"])
     ds.persistent = True
     print(ds)
 
@@ -126,15 +127,14 @@ def label(limit):
                 done[name] = {"file": name, **out}
                 print("ok", name)
             time.sleep(4)  # stay under per-minute limits
-    with ds.iter_samples(autosave=True) as it:  # write results into the dataset
-        for s in it:
-            d = done.get(Path(s.filepath).name)
-            if d:
-                s["agent_moods"] = d.get("moods", [])
-                s["agent_topics"] = d.get("topics", [])
-                s["agent_queries"] = d.get("search_queries", [])
-                s["agent_slots"] = json.dumps(d.get("text_slots", []))
-                s["agent_tone"] = d.get("tone", "")
+    for s in ds.iter_samples(autosave=True):  # write results into the dataset
+        d = done.get(Path(s.filepath).name)
+        if d:
+            s["agent_moods"] = d.get("moods", [])
+            s["agent_topics"] = d.get("topics", [])
+            s["agent_queries"] = d.get("search_queries", [])
+            s["agent_slots"] = json.dumps(d.get("text_slots", []))
+            s["agent_tone"] = d.get("tone", "")
     print(f"{len(done)} labeled")
 
 
