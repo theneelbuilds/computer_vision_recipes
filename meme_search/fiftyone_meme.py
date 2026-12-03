@@ -69,13 +69,14 @@ def build():
 
 def call_vlm(client, model, path, n_slots, tries=4):
     b64 = base64.b64encode(Path(path).read_bytes()).decode()
-    mime = "image/png" if str(path).endswith(".png") else "image/jpeg"
+    mime = "image/png" if str(path).lower().endswith(".png") else "image/jpeg"
+
     for t in range(tries):
         try:
             r = client.chat.completions.create(
                 model=model,
-                max_tokens=900,
-                temperature=0.4,
+                max_tokens=1200,
+                temperature=0.2,
                 messages=[
                     {
                         "role": "user",
@@ -89,14 +90,45 @@ def call_vlm(client, model, path, n_slots, tries=4):
                     }
                 ],
             )
-            txt = r.choices[0].message.content or ""
-            m = re.search(r"\{.*\}", txt, re.S)
-            return json.loads(m.group(0))
+
         except Exception as e:
             print(
-                f"  retry {t + 1}: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr
+                f"  API retry {t + 1}: {type(e).__name__}: {str(e)[:200]}",
+                file=sys.stderr,
             )
-            time.sleep(20 * (t + 1))  # free tier: back off on 429
+            if t < tries - 1:
+                time.sleep(20 * (t + 1))
+            continue
+
+        txt = r.choices[0].message.content
+
+        if not txt:
+            print("  Empty response from model.", file=sys.stderr)
+            return None
+
+        # Extract JSON safely, including responses wrapped in markdown.
+        try:
+            decoder = json.JSONDecoder()
+
+            for i, char in enumerate(txt):
+                if char == "{":
+                    try:
+                        data, _ = decoder.raw_decode(txt[i:])
+                        if isinstance(data, dict):
+                            return data
+                    except json.JSONDecodeError:
+                        continue
+
+            print(
+                f"  Invalid JSON response: {txt[:500]}",
+                file=sys.stderr,
+            )
+            return None
+
+        except Exception as e:
+            print(f"  JSON parsing error: {e}", file=sys.stderr)
+            return None
+
     return None
 
 
