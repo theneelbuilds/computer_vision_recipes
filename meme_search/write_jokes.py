@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--model", default="ViT-B-16:openai")
     ap.add_argument("--ckpt", default=None)
     ap.add_argument("--llm", default=LLM_MODEL)
+    ap.add_argument("--no-llm", action="store_true", help="skip the API and use CLIP keywords")
     ap.add_argument("--topic-weight", type=float, default=0.35)
     ap.add_argument("--agent-weight", type=float, default=0.25)
     ap.add_argument("--out", default=f"{ROOT}/out/jokes")
@@ -59,7 +60,9 @@ def main():
         slots = group_slots(lay["text"], img.height) or [default_slot(img)]
         imp = idx.word_importance(args.query, f)
         meta = agent_meta(f)
-        texts, how = fill_slots(args.query, slots, imp, img, args.llm, meta=meta)
+        texts, how = fill_slots(
+            args.query, slots, imp, img, args.llm, meta=meta, use_llm=not args.no_llm
+        )
 
         out_png = f"{args.out}/{r + 1}_{stem}.png"
         render(img, slots, texts).save(out_png)

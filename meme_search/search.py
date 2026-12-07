@@ -415,6 +415,8 @@ def llm_fill(query, slots, img, model=LLM_MODEL, meta=None):
             headers={"Authorization": f"Bearer {key}"},
             json=payload,
         )
+        if r.status_code == 429 and "free-models-per-day" in r.text:
+            raise RuntimeError("OpenRouter free daily quota exhausted")
         if r.status_code == 429 or r.status_code >= 500:
             wait = 5 * (attempt + 1)
             print(f"  llm: HTTP {r.status_code}, retrying in {wait}s")
@@ -444,29 +446,30 @@ def llm_fill(query, slots, img, model=LLM_MODEL, meta=None):
     return texts
 
 
-def fill_slots(query, slots, importance, img, model=LLM_MODEL, meta=None):
+def fill_slots(query, slots, importance, img, model=LLM_MODEL, meta=None, use_llm=True):
     """One box: full query, shortened by importance if it doesn't fit. Several boxes: LLM (keyword fallback)."""
     if len(slots) == 1:
         return [shorten_to_fit(query, slots[0], importance, img)], "query"
-    try:
-        return llm_fill(query, slots, img, model, meta=meta), "llm"
-    except Exception as e:  # no key / network / bad answer -> old behaviour
-        print(f"  LLM fill failed ({type(e).__name__}: {e}); using keywords")
-        area = lambda s: (s["bbox"][2] - s["bbox"][0]) * (s["bbox"][3] - s["bbox"][1])
-        main = max(range(len(slots)), key=lambda i: area(slots[i]))
-        ranked = [
-            w.strip(".,!?")
-            for w, d in sorted(importance, key=lambda x: -x[1])
-            if re.sub(r"\W", "", w.lower()) not in STOP
-        ]
-        out, k = [], 0
-        for i in range(len(slots)):
-            if i == main:
-                out.append(shorten_to_fit(query, slots[i], importance, img))
-            else:
-                out.append(ranked[k] if k < len(ranked) else "")
-                k += 1
-        return out, "keywords"
+    if use_llm:
+        try:
+            return llm_fill(query, slots, img, model, meta=meta), "llm"
+        except Exception as e:  # no key / network / bad answer -> old behaviour
+            print(f"  LLM fill failed ({type(e).__name__}: {e}); using keywords")
+    area = lambda s: (s["bbox"][2] - s["bbox"][0]) * (s["bbox"][3] - s["bbox"][1])
+    main = max(range(len(slots)), key=lambda i: area(slots[i]))
+    ranked = [
+        w.strip(".,!?")
+        for w, d in sorted(importance, key=lambda x: -x[1])
+        if re.sub(r"\W", "", w.lower()) not in STOP
+    ]
+    out, k = [], 0
+    for i in range(len(slots)):
+        if i == main:
+            out.append(shorten_to_fit(query, slots[i], importance, img))
+        else:
+            out.append(ranked[k] if k < len(ranked) else "")
+            k += 1
+    return out, "keywords"
 
 
 def default_slot(img):

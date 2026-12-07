@@ -20,6 +20,19 @@ query ──CLIP──> best text-free template ──> slots (from OCR boxes) �
 Data: [MemeCap](https://github.com/eujhwang/meme-cap) in `raw/` (6,416 images; 5,823 trainval, 559 test).
 LaMa weights: `models/big-lama.pt` from `huggingface.co/fashn-ai/LaMa`.
 
+The finished Kaggle artifacts are public on Hugging Face:
+
+```bash
+# checkpoint + full labels
+hf download NeelContractor/meme-search-clip --include "clip_b16.zip" --local-dir .
+unzip -o clip_b16.zip -d meme_search
+
+# full 6,416 cleaned templates and layouts (about 4.9 GB)
+hf download NeelContractor/meme-search-clip --include "out/clean/*" --local-dir meme_search
+hf download NeelContractor/meme-search-clip --include "out/layout.zip" --local-dir .
+unzip -o out/layout.zip -d meme_search
+```
+
 ```bash
 python remove_text.py --n 0 --shard 0/2 --bs 8   # one process per GPU; resume-safe
 python make_labels.py --model ViT-B-16:openai     # topic labels for the rerank

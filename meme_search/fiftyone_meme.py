@@ -75,7 +75,7 @@ def call_vlm(client, model, path, n_slots, tries=4):
         try:
             r = client.chat.completions.create(
                 model=model,
-                max_tokens=1200,
+                max_tokens=3000,  # reasoning models spend part of this on hidden reasoning
                 temperature=0.2,
                 messages=[
                     {
@@ -92,10 +92,11 @@ def call_vlm(client, model, path, n_slots, tries=4):
             )
 
         except Exception as e:
-            print(
-                f"  API retry {t + 1}: {type(e).__name__}: {str(e)[:200]}",
-                file=sys.stderr,
-            )
+            msg = str(e)
+            print(f"  API retry {t + 1}: {type(e).__name__}: {msg[:200]}", file=sys.stderr)
+            if "free-models-per-day" in msg:
+                print("OpenRouter free daily quota exhausted; stopping.", file=sys.stderr)
+                return None
             if t < tries - 1:
                 time.sleep(20 * (t + 1))
             continue
@@ -103,8 +104,10 @@ def call_vlm(client, model, path, n_slots, tries=4):
         txt = r.choices[0].message.content
 
         if not txt:
-            print("  Empty response from model.", file=sys.stderr)
-            return None
+            print("  Empty response from model; retrying.", file=sys.stderr)
+            if t < tries - 1:
+                time.sleep(15 * (t + 1))
+            continue
 
         # Extract JSON safely, including responses wrapped in markdown.
         try:
@@ -120,14 +123,18 @@ def call_vlm(client, model, path, n_slots, tries=4):
                         continue
 
             print(
-                f"  Invalid JSON response: {txt[:500]}",
+                f"  Invalid/truncated JSON response: {txt[:500]}",
                 file=sys.stderr,
             )
-            return None
+            if t < tries - 1:
+                time.sleep(15 * (t + 1))
+            continue
 
         except Exception as e:
             print(f"  JSON parsing error: {e}", file=sys.stderr)
-            return None
+            if t < tries - 1:
+                time.sleep(15 * (t + 1))
+            continue
 
     return None
 

@@ -209,6 +209,9 @@ def main():
                 os.remove(p)
         except Exception as e:
             print(f"{os.path.basename(p)}: check failed ({type(e).__name__}: {e})")
+            if p == fp16_path:
+                print("removing invalid fp16 file so the page uses fp32")
+                os.remove(p)
 
     # 4. template embeddings, slots, thumbnails
     clean, lay = f"{ROOT}/out/clean", f"{ROOT}/out/layout"

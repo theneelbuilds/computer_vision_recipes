@@ -79,7 +79,6 @@ video_assets/
 pdf_parser/voxel51_export_*/
 pdf_parser/voxel51_upload_*/
 
-meme_search/voxel51_*/
 pdf_parser/voxel51_fiftyone_export/
 
 # ---------- website build ----------
@@ -87,3 +86,19 @@ dist/
 .wrangler/
 site/.r2_*.json
 meme_search/web/data_web/
+
+# ---------- meme_search generated artifacts (do not commit) ----------
+meme_search/raw/
+meme_search/out/
+meme_search/runs/
+meme_search/models/
+meme_search/labels/
+meme_search/.cache/
+meme_search/web/data/
+meme_search/web/models/
+meme_search/voxel51_*/
+meme_search/*.zip
+
+# one-off upload helpers / local notes (may contain tokens, don't commit)
+upload_*.py
+YT_VIDEO_TRANSCRIPT.txt

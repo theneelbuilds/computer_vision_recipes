@@ -1,0 +1,14 @@
+Write meme text for this template about this situation:
+
+"reading research papers"
+
+Tone: sarcastic, deadpan, self-deprecating
+Moods: frustration, resignation
+
+The template has 3 text boxes:
+Box 1 (top): setup instrucing a comparsion
+Box 2 (left entrance): the bloacked option
+Box 3 (right entrance): the open option
+Answer with one line per box.
+
+<image: meme template>
