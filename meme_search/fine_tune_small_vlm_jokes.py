@@ -50,7 +50,10 @@ def main():
     if not pairs:
         raise SystemExit("No training pairs found. Check dataset paths.")
     processor = AutoProcessor.from_pretrained(MODEL)
-    model = AutoModelForImageTextToText.from_pretrained(MODEL, torch_dtype=torch.float16, device_map="auto")
+    from transformers import BitsAndBytesConfig
+    bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16)
+    model = AutoModelForImageTextToText.from_pretrained(MODEL, quantization_config=bnb, device_map="auto")
+    model.gradient_checkpointing_enable()
     lora = LoraConfig(r=16, lora_alpha=32, target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM")
     model = get_peft_model(model, lora)
 
