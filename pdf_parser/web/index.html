@@ -161,7 +161,7 @@
   <li>Each decoder layer makes the distribution sharper, so the edges become accurate layer by layer. This is important for thin regions such as page footers.</li>
   <li>During training, the last layer teaches the earlier layers its distributions (self-distillation, GO-LSD). This costs nothing at run time.</li>
 </ol>
-<p>We fine-tuned the COCO weights on DocLayNet (about 80,000 labelled pages). In fp16 the model is 8 MB, and onnxruntime-web runs it on WebGPU (about 40–130 ms per page) or on the CPU.</p>
+<p>We fine-tuned the COCO weights for 3 epochs on a DocLayNet subset (8.7k pages, 16.6k samples with hard classes oversampled 3×). In fp16 the model is 8 MB, and onnxruntime-web runs it on WebGPU (about 40–130 ms per page) or on the CPU. This is a demo checkpoint: the repo's full detector is a YOLO11s fine-tune at 0.649 mAP50-95 on the 2,500-page test split.</p>
 <h3>Examples</h3>
 </div>
 <figure class="wide"><img class="shot" src="/r2/pdf-parser/media/two_column.webp" alt="Two-column paper: the page is read left column first, then right. The title, authors and section headers become markdown headings." loading="lazy"><figcaption>Two-column paper: the page is read left column first, then right. The title, authors and section headers become markdown headings.</figcaption></figure>

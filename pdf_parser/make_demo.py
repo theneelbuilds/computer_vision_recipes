@@ -19,7 +19,7 @@ PAGES = [  # (pdf, page, why it's hard)
     ("samples/resnet_2col.pdf", 5, "two column + tables"),
     ("samples/resnet_scanned.pdf", 0, "scanned page, no text layer at all"),
 ]
-H = 110
+H = 380
 
 
 def _font(size):
