@@ -202,19 +202,7 @@ safest place for the checkpoint and the model card is generated from `results/ev
 `samples/` is gitignored; recreate the demo PDFs, then download the VLM once:
 
 ```python
-!mkdir -p samples
-!python - <<'PY'
-import urllib.request, fitz
-urllib.request.urlretrieve("https://arxiv.org/pdf/1706.03762", "samples/attention.pdf")
-urllib.request.urlretrieve("https://arxiv.org/pdf/1512.03385", "samples/resnet_2col.pdf")
-# scanned copy of page 0 (image-only, no text layer) for the scanned-page demo
-src = fitz.open("samples/resnet_2col.pdf"); p = src[0]
-pix = p.get_pixmap(dpi=150)
-out = fitz.open(); pg = out.new_page(width=p.rect.width, height=p.rect.height)
-pg.insert_image(pg.rect, pixmap=pix); out.save("samples/resnet_scanned.pdf")
-print("samples ready")
-PY
-
+!python make_samples.py          # attention.pdf, resnet_2col.pdf, resnet_scanned.pdf
 !hf download ibm-granite/granite-docling-258M --local-dir models/granite-docling-258M
 ```
 
@@ -273,20 +261,10 @@ Evaluate (COCO mAP via pycocotools):
 !cat results/dfine_eval.md
 ```
 
-Push to HF:
+Push to HF (checkpoint + ONNX + metrics model card in one command):
 
 ```python
-!python - <<'PY'
-import os
-from huggingface_hub import HfApi
-api = HfApi(token=os.environ["HF_TOKEN"])
-repo = "<your-hf-user>/doclaynet-dfine-nano"
-api.create_repo(repo, repo_type="model", exist_ok=True)
-api.upload_folder(folder_path="runs/dfine_nano/final", repo_id=repo)
-for f in ("results/dfine_eval.json", "results/dfine_eval.md"):
-    api.upload_file(path_or_fileobj=f, path_in_repo=f.split("/")[-1], repo_id=repo)
-print("pushed https://huggingface.co/" + repo)
-PY
+!python push_dfine_to_hf.py --weights runs/dfine_nano/final --repo <your-hf-user>/doclaynet-dfine-nano
 ```
 
 Export ONNX (8 MB fp16) and verify it matches PyTorch:
@@ -296,19 +274,8 @@ Export ONNX (8 MB fp16) and verify it matches PyTorch:
 !python web/check_onnx.py --weights runs/dfine_nano/final --data /tmp/doclaynet web/models/layout_fp16.onnx
 ```
 
-Upload the exported ONNX so you can run the browser demo from your Mac:
-
-```python
-!python - <<'PY'
-import os
-from huggingface_hub import HfApi
-api = HfApi(token=os.environ["HF_TOKEN"])
-repo = "<your-hf-user>/doclaynet-dfine-nano"
-for f in ("classes.json", "layout_fp32.onnx", "layout_fp16.onnx"):
-    api.upload_file(path_or_fileobj=f"web/models/{f}", path_in_repo=f, repo_id=repo)
-print("onnx pushed")
-PY
-```
+Run `push_dfine_to_hf.py` **after** the export so the script also uploads
+`layout_fp16.onnx` + `classes.json` to the repo.
 
 ---
 

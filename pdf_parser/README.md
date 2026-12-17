@@ -20,7 +20,10 @@ python push_to_hf.py --weights runs/y11s_full/weights/best.pt --repo <user>/docl
 torchrun --nproc_per_node=2 train_dfine.py --epochs 10 --bs 4 --name dfine_nano
 python evaluate_dfine.py --weights runs/dfine_nano/final                # results/dfine_eval.md
 python web/export_onnx.py --weights runs/dfine_nano/final --data data/doclaynet
+python push_dfine_to_hf.py --weights runs/dfine_nano/final --repo <user>/doclaynet-dfine-nano
 ```
+
+`samples/` is gitignored: `python make_samples.py` recreates the demo PDFs.
 
 ## Our fine-tune vs public baseline (DocLayNet test subset, 2,500 pages, mAP50-95)
 Ours: COCO YOLO11s, 9,635 train pages (~1/8 of DocLayNet, no patents), 8 epochs, 1024px, M2 Max MPS, **2h56m**.
