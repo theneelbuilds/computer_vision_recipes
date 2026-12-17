@@ -61,9 +61,26 @@ Weights:
 - D-FINE nano → [NeelContractor/doclaynet-dfine-nano](https://huggingface.co/NeelContractor/doclaynet-dfine-nano) (`layout_fp16.onnx`, 8 MB)
 
 ## Demos
-`demo_finetuned/` — 4-panel before/after images (original page | detected layout | naive
-text dump | our markdown) for: a merged-cell table page, two 2-column ResNet pages, and a
-scanned page with no text layer. ~75 s/page with the VLM on MPS.
+4-panel before/after images (original page | detected layout | naive text dump | our
+markdown), generated on MPS (~75 s/page with the VLM):
+
+**Two-column page + table** — naive extraction dumps table cells one per line; ours emits a
+markdown table and keeps the caption next to it:
+
+![ResNet p5](demo_finetuned/resnet_2col_p5_before_after.png)
+
+**Scanned page (no text layer)** — naive extraction returns nothing; the layout detector +
+Granite-Docling OCR the page into structured markdown:
+
+![Scanned ResNet p0](demo_finetuned/resnet_scanned_p0_before_after.png)
+
+**Merged-cell table** (Attention paper, p8):
+
+![Attention p8](demo_finetuned/attention_p8_before_after.png)
+
+**Two-column title/abstract** (ResNet p0):
+
+![ResNet p0](demo_finetuned/resnet_2col_p0_before_after.png)
 
 ## Browser demo (no server)
 The D-FINE nano checkpoint exports to an 8 MB fp16 ONNX model (`web/models/layout_fp16.onnx`)
