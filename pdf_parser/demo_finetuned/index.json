@@ -1,0 +1,22 @@
+[
+  {
+    "page": "attention_p8",
+    "why_hard": "complex table with merged cells",
+    "image": "attention_p8_before_after.png"
+  },
+  {
+    "page": "resnet_2col_p0",
+    "why_hard": "two-column paper: naive dump interleaves columns",
+    "image": "resnet_2col_p0_before_after.png"
+  },
+  {
+    "page": "resnet_2col_p5",
+    "why_hard": "two column + tables",
+    "image": "resnet_2col_p5_before_after.png"
+  },
+  {
+    "page": "resnet_scanned_p0",
+    "why_hard": "scanned page, no text layer at all",
+    "image": "resnet_scanned_p0_before_after.png"
+  }
+]
