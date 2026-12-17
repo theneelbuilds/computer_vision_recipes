@@ -20,14 +20,27 @@ PAGES = [  # (pdf, page, why it's hard)
     ("samples/resnet_scanned.pdf", 0, "scanned page, no text layer at all"),
 ]
 H = 110
-FONT = "/System/Library/Fonts/Menlo.ttc"
+
+
+def _font(size):
+    for p in (
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    ):
+        if Path(p).exists():
+            return ImageFont.truetype(p, size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def text_panel(text, title, w=700):
     im = Image.new("RGB", (w, H), "white")
     d = ImageDraw.Draw(im)
-    f = ImageFont.truetype(FONT, 13)
-    ft = ImageFont.truetype(FONT, 20)
+    f = _font(13)
+    ft = _font(20)
     d.rectangle([0, 0, w, 44], fill="#14201c")
     d.text((14, 10), title, fill="white", font=ft)
     y = 56
@@ -47,7 +60,7 @@ def page_panel(img, title):
     out = Image.new("RGB", (im.width, H), "white")
     d = ImageDraw.Draw(out)
     d.rectangle([0, 0, im.width, 44], fill="#14201c")
-    d.text((14, 10), title, fill="white", font=ImageFont.truetype(FONT, 20))
+    d.text((14, 10), title, fill="white", font=_font(20))
     out.paste(im, (0, 44))
     return out
 
