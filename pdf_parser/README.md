@@ -33,10 +33,28 @@ python push_dfine_to_hf.py --weights runs/dfine_nano/final --repo <user>/doclayn
 | D-FINE nano (browser demo) | same subset | 3 | 0.374 | 0.520 |
 | Public baseline (hantian/yolo-doclaynet, YOLO11s) | full DocLayNet, ~69k pages | 80 | 0.744 | 0.906 |
 
-Trained on 2×T4 (Kaggle) at 1024px, ~42 min for 8 epochs. Per-class breakdown:
-[results/eval.md](results/eval.md) (YOLO) and [results/dfine_eval.md](results/dfine_eval.md)
-(D-FINE). The YOLO gap to the baseline is mostly training data volume (8.7k vs 69k pages),
-not architecture — Title and Footnote are the weakest classes.
+Trained on 2×T4 (Kaggle) at 1024px, ~42 min for 8 epochs. Per-class mAP50-95 on the
+same 2,500 test pages:
+
+| Class | YOLO11s | D-FINE nano |
+|---|---|---|
+| Text | **0.798** | 0.649 |
+| Table | **0.766** | 0.577 |
+| List-item | **0.706** | 0.302 |
+| Title | **0.669** | 0.150 |
+| Page-header | **0.661** | 0.504 |
+| Section-header | **0.646** | 0.436 |
+| Page-footer | **0.621** | 0.593 |
+| Caption | **0.588** | 0.200 |
+| Formula | **0.575** | 0.295 |
+| Picture | **0.566** | 0.341 |
+| Footnote | **0.539** | 0.065 |
+| **mAP50-95** | **0.649** | 0.374 |
+| **mAP50** | **0.824** | 0.520 |
+
+The YOLO gap to the baseline is mostly training data volume (8.7k vs 69k pages), not
+architecture — the 1/8-data run reached 0.608 and 8.7k pages with hard-class oversampling
+reached 0.649, still without saturating.
 
 Weights:
 - YOLO11s → [NeelContractor/doclaynet-yolo11s](https://huggingface.co/NeelContractor/doclaynet-yolo11s) (`best.pt` + `best.onnx`)

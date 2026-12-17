@@ -1,0 +1,21 @@
+{
+  "weights": "runs/dfine_nano/final",
+  "split": "test",
+  "images": 2500,
+  "mAP50-95": 0.3736,
+  "mAP50": 0.5198,
+  "mAP75": 0.4033,
+  "per_class_mAP50-95": {
+    "Caption": 0.1995,
+    "Footnote": 0.0649,
+    "Formula": 0.2946,
+    "List-item": 0.3016,
+    "Page-footer": 0.5926,
+    "Page-header": 0.5041,
+    "Picture": 0.3411,
+    "Section-header": 0.4365,
+    "Table": 0.5765,
+    "Text": 0.6491,
+    "Title": 0.1496
+  }
+}
