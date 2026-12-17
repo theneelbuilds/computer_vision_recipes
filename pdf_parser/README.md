@@ -25,31 +25,46 @@ python push_dfine_to_hf.py --weights runs/dfine_nano/final --repo <user>/doclayn
 
 `samples/` is gitignored: `python make_samples.py` recreates the demo PDFs.
 
-## Our fine-tune vs public baseline (DocLayNet test subset, 2,500 pages, mAP50-95)
-Ours: COCO YOLO11s, 9,635 train pages (~1/8 of DocLayNet, no patents), 8 epochs, 1024px, M2 Max MPS, **2h56m**.
-Baseline: hantian/yolo-doclaynet yolov11s, full DocLayNet (~69k pages).
+## Results (DocLayNet v1.2, 2,500-page held-out test split)
 
-| | Ours | Baseline |
-|---|---|---|
-| mAP50-95 | 0.608 | 0.744 |
-| mAP50 | 0.789 | 0.906 |
-| Title | 0.471 | 0.802 |
-| Picture | 0.526 | 0.787 |
-| Table | 0.696 | 0.819 |
-| Text | 0.786 | 0.852 |
-| Page-footer | **0.603** | 0.569 |
+| Model | Train data | Epochs | mAP50-95 | mAP50 |
+|---|---|---|---|---|
+| **YOLO11s** (production detector) | 8.7k pages, 3× oversampling of hard classes | 8 | **0.649** | **0.824** |
+| D-FINE nano (browser demo) | same subset | 3 | 0.374 | 0.520 |
+| Public baseline (hantian/yolo-doclaynet, YOLO11s) | full DocLayNet, ~69k pages | 80 | 0.744 | 0.906 |
 
-Full table: results/eval.md. Val mAP was still rising each epoch (0.36 → 0.58), so we're under-trained, not saturated.
+Trained on 2×T4 (Kaggle) at 1024px, ~42 min for 8 epochs. Per-class breakdown:
+[results/eval.md](results/eval.md) (YOLO) and [results/dfine_eval.md](results/dfine_eval.md)
+(D-FINE). The YOLO gap to the baseline is mostly training data volume (8.7k vs 69k pages),
+not architecture — Title and Footnote are the weakest classes.
+
+Weights:
+- YOLO11s → [NeelContractor/doclaynet-yolo11s](https://huggingface.co/NeelContractor/doclaynet-yolo11s) (`best.pt` + `best.onnx`)
+- D-FINE nano → [NeelContractor/doclaynet-dfine-nano](https://huggingface.co/NeelContractor/doclaynet-dfine-nano) (`layout_fp16.onnx`, 8 MB)
 
 ## Demos
-`demo_baseline/` and `demo_finetuned/`: Transformer table, ResNet 2-column pages, scanned page (no text layer). Each takes ~75 s/page with the VLM on MPS.
+`demo_finetuned/` — 4-panel before/after images (original page | detected layout | naive
+text dump | our markdown) for: a merged-cell table page, two 2-column ResNet pages, and a
+scanned page with no text layer. ~75 s/page with the VLM on MPS.
+
+## Browser demo (no server)
+The D-FINE nano checkpoint exports to an 8 MB fp16 ONNX model (`web/models/layout_fp16.onnx`)
+that runs layout detection entirely client-side (WebGPU, WASM fallback) on a PDF page
+rendered in the browser. No upload, no GPU.
+
+```
+python web/serve.py 8000     # http://127.0.0.1:8000
+```
+Needs `web/models/classes.json` + `layout_fp16.onnx` (both on the D-FINE HF repo) and a PDF
+at `web/samples/sample.pdf`.
 
 ## Known issues
 - Merged table cells are flattened (OTSL lcel/ucel → empty cells).
 - Some captions are detected as Text by our model.
 - Reading order is a 2-column heuristic.
 - Patents are absent from our train slice.
-- Rare classes (Title, Footnote) are weak with 1/8 of the data.
+- Rare classes (Title, Footnote) are weak with the subset training data.
+- D-FINE nano (0.374) is a 3-epoch demo checkpoint, not a competitive detector.
 
 ## Next
 - Train longer or on more shards (title/picture gap).
