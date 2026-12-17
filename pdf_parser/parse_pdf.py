@@ -57,12 +57,19 @@ VLM_DIR = Path(__file__).parent / "models/granite-docling-258M"
 class Reader:
     """Granite-Docling (258M) used per region crop."""
 
-    def __init__(self):
+    def __init__(self, path=None):
         self.torch = torch
-        self.dev = "mps" if torch.backends.mps.is_available() else "cpu"
-        self.proc = AutoProcessor.from_pretrained(VLM_DIR)
+        if torch.cuda.is_available():
+            self.dev = "cuda"
+        elif torch.backends.mps.is_available():
+            self.dev = "mps"
+        else:
+            self.dev = "cpu"
+        dtype = torch.float16 if self.dev == "cuda" else torch.bfloat16
+        p = Path(path or VLM_DIR)
+        self.proc = AutoProcessor.from_pretrained(p)
         self.model = (
-            AutoModelForImageTextToText.from_pretrained(VLM_DIR, dtype=torch.bfloat16)
+            AutoModelForImageTextToText.from_pretrained(p, dtype=dtype)
             .to(self.dev)
             .eval()
         )
@@ -281,9 +288,9 @@ def draw(img, regs):
     return im
 
 
-def parse(pdf, weights, out, pages=None, use_vlm=True, reader=None):
+def parse(pdf, weights, out, pages=None, use_vlm=True, reader=None, vlm_dir=None):
     model = YOLO(weights)
-    reader = reader or (Reader() if use_vlm else None)
+    reader = reader or (Reader(vlm_dir) if use_vlm else None)
     doc = fitz.open(pdf)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -342,6 +349,7 @@ if __name__ == "__main__":
         "--pages", default=None, help="comma-separated 0-based page numbers"
     )
     ap.add_argument("--no-vlm", action="store_true")
+    ap.add_argument("--vlm-dir", default=str(VLM_DIR))
     a = ap.parse_args()
     pages = [int(p) for p in a.pages.split(",")] if a.pages else None
-    print(parse(a.pdf, a.weights, a.out, pages, not a.no_vlm))
+    print(parse(a.pdf, a.weights, a.out, pages, not a.no_vlm, vlm_dir=a.vlm_dir))

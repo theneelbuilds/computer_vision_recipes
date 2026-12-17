@@ -20,6 +20,7 @@ from transformers import DFineForObjectDetection
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--weights", default="models/layout_dfine2_ep9")
+ap.add_argument("--data", default="data/doclaynet")
 a = ap.parse_args()
 OUT, S = Path("web/models"), 1024
 OUT.mkdir(parents=True, exist_ok=True)
@@ -46,7 +47,7 @@ page = lambda f: torch.from_numpy(
     )
     / 255
 ).permute(2, 0, 1)[None]
-x = page(sorted(glob.glob("data/doclaynet/images/test/*.jpg"))[0])
+x = page(sorted(glob.glob(f"{a.data}/images/test/*.jpg"))[0])
 torch.onnx.export(
     Wrap(m),
     (x,),

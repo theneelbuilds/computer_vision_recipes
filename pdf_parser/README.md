@@ -7,7 +7,19 @@ Layout detector (YOLO11) + reading order + Granite-Docling 258M VLM for tables, 
 .venv/bin/python parse_pdf.py file.pdf --weights models/baseline/yolov11s-doclaynet.pt [--pages 0,1] [--no-vlm]
 .venv/bin/python make_demo.py --weights <w> --out <dir>    # 4-panel before/after images
 .venv/bin/python evaluate.py <weights...>                  # results/eval.md
-.venv/bin/python train.py --model models/yolo11s.pt --epochs 8 --name y11s_doclaynet
+```
+
+## Train (full runbook: [../PDF_PARSER_TRAIN.md](../PDF_PARSER_TRAIN.md))
+```
+python prepare_data.py [--full] [--out /kaggle/temp/doclaynet] [--repeat 3]
+python train.py --model yolo11s.pt --epochs 5 --imgsz 1024 --batch 16 --device 0,1 --name y11s_full
+python evaluate.py runs/y11s_full/weights/best.pt --device 0            # results/eval.md
+python push_to_hf.py --weights runs/y11s_full/weights/best.pt --repo <user>/doclaynet-yolo11s
+
+# browser model (D-FINE nano, 3.7M params) -> web/models/layout_fp16.onnx
+torchrun --nproc_per_node=2 train_dfine.py --epochs 10 --bs 4 --name dfine_nano
+python evaluate_dfine.py --weights runs/dfine_nano/final                # results/dfine_eval.md
+python web/export_onnx.py --weights runs/dfine_nano/final --data data/doclaynet
 ```
 
 ## Our fine-tune vs public baseline (DocLayNet test subset, 2,500 pages, mAP50-95)

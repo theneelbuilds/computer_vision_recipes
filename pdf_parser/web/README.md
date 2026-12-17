@@ -6,10 +6,10 @@ onnxruntime-web on WebGPU (WASM fallback) to find layout regions; the page becom
 No server-side compute: everything runs in the tab.
 
 ```
-python web/export_onnx.py --weights models/layout_dfine2_ep9   # -> web/models/layout_fp16.onnx (8 MB) + layout_fp32.onnx
-python web/check_onnx.py web/models/layout_fp16.onnx           # same detections as PyTorch on 5 val pages?
+python web/export_onnx.py --weights runs/dfine_nano/final --data data/doclaynet   # -> web/models/layout_fp16.onnx (8 MB) + layout_fp32.onnx
+python web/check_onnx.py --weights runs/dfine_nano/final web/models/layout_fp16.onnx   # same detections as PyTorch on 5 val pages?
 cp samples/resnet_2col.pdf web/samples/sample.pdf              # for the "Try a sample" button
-cd web && python -m http.server 8000                           # open http://localhost:8000  (add ?wasm to force CPU)
+python web/serve.py 8000                                      # open http://localhost:8000  (add ?wasm to force CPU)
 ```
 
 Measured in Chrome on an M2 Max (ResNet paper): model load 4.6 s, then ~37 ms per page on WebGPU, ~560 ms on WASM.

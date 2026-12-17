@@ -1,6 +1,7 @@
 """Check ONNX exports against PyTorch on 5 val pages: same detections (score>0.5) and box differences.
 python web/check_onnx.py web/models/layout_fp16.onnx [more.onnx]"""
 
+import argparse
 import glob
 import sys
 
@@ -10,6 +11,12 @@ import torch
 from PIL import Image
 from transformers import DFineForObjectDetection
 
+ap = argparse.ArgumentParser()
+ap.add_argument("onnx", nargs="+")
+ap.add_argument("--weights", default="models/layout_dfine2_ep9")
+ap.add_argument("--data", default="data/doclaynet")
+a = ap.parse_args()
+
 S = 1024
 page = lambda f: torch.from_numpy(
     np.asarray(
@@ -17,7 +24,7 @@ page = lambda f: torch.from_numpy(
     )
     / 255
 ).permute(2, 0, 1)[None]
-m = DFineForObjectDetection.from_pretrained("models/layout_dfine2_ep9").eval()
+m = DFineForObjectDetection.from_pretrained(a.weights).eval()
 
 
 def dets(l, b, t=0.5):
@@ -27,11 +34,11 @@ def dets(l, b, t=0.5):
     return sorted(zip(sc[k], c[k], map(tuple, b[k])), key=lambda r: -r[0])
 
 
-for path in sys.argv[1:]:
+for path in a.onnx:
     sess = ort.InferenceSession(path)
     worst = 0
     nd = []
-    for f in sorted(glob.glob("data/doclaynet/images/val/*.jpg"))[:5]:
+    for f in sorted(glob.glob(f"{a.data}/images/val/*.jpg"))[:5]:
         x = page(f)
         with torch.no_grad():
             o = m(pixel_values=x)

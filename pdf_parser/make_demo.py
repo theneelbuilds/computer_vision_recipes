@@ -52,12 +52,17 @@ def page_panel(img, title):
     return out
 
 
-def main(weights, out, use_vlm):
+def main(weights, out, use_vlm, vlm_dir=None):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    reader = parse_pdf.Reader() if use_vlm else None
+    missing = [p for p, _, _ in PAGES if not Path(p).exists()]
+    if missing:
+        print("missing sample PDFs (see README / TRAIN.md):", ", ".join(sorted(set(missing))), flush=True)
+    reader = parse_pdf.Reader(vlm_dir) if use_vlm else None
     notes = []
     for pdf, pg, why in PAGES:
+        if not Path(pdf).exists() or pg >= len(fitz.open(pdf)):
+            continue
         stem = f"{Path(pdf).stem}_p{pg}"
         tmp = out / "parsed"
         md_path = parse_pdf.parse(pdf, weights, tmp, [pg], use_vlm, reader)
@@ -94,5 +99,6 @@ if __name__ == "__main__":
     ap.add_argument("--weights", default="models/baseline/yolov11s-doclaynet.pt")
     ap.add_argument("--out", default="demo")
     ap.add_argument("--no-vlm", action="store_true")
+    ap.add_argument("--vlm-dir", default=None)
     a = ap.parse_args()
-    main(a.weights, a.out, not a.no_vlm)
+    main(a.weights, a.out, not a.no_vlm, a.vlm_dir)

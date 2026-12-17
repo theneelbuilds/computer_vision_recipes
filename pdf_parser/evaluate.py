@@ -1,15 +1,17 @@
 """Evaluate one or more layout models on the held-out DocLayNet test subset.
 
 python evaluate.py runs/y11s_doclaynet/weights/best.pt models/baseline/yolov11s-doclaynet.pt
+python evaluate.py runs/y11s_full/weights/best.pt --device 0 --split test
 Writes results/eval.json and a markdown table to results/eval.md.
 """
 
+import argparse
 import json
-import sys
 from pathlib import Path
 
 from ultralytics import YOLO
 
+HERE = Path(__file__).resolve().parent
 CLASSES = [
     "Caption",
     "Footnote",
@@ -23,20 +25,31 @@ CLASSES = [
     "Text",
     "Title",
 ]
-out = Path("results")
-out.mkdir(exist_ok=True)
+
+ap = argparse.ArgumentParser()
+ap.add_argument("weights", nargs="+")
+ap.add_argument("--data", default=str(HERE / "data/doclaynet/data.yaml"))
+ap.add_argument("--split", default="test")
+ap.add_argument("--imgsz", type=int, default=1024)
+ap.add_argument("--batch", type=int, default=8)
+ap.add_argument("--device", default=None)
+ap.add_argument("--out", default=str(HERE / "results"))
+a = ap.parse_args()
+
+out = Path(a.out)
+out.mkdir(parents=True, exist_ok=True)
 res = {}
-for w in sys.argv[1:]:
+for w in a.weights:
     m = YOLO(w)
     r = m.val(
-        data="data/doclaynet/data.yaml",
-        split="test",
-        imgsz=1024,
-        batch=8,
-        device="mps",
+        data=a.data,
+        split=a.split,
+        imgsz=a.imgsz,
+        batch=a.batch,
+        device=a.device,
         plots=False,
         verbose=False,
-        project="runs/eval",
+        project=str(HERE / "runs/eval"),
         name=Path(w).stem,
         exist_ok=True,
     )
@@ -49,12 +62,17 @@ for w in sys.argv[1:]:
     print(w, res[w]["mAP50-95"], res[w]["mAP50"], flush=True)
 json.dump(res, open(out / "eval.json", "w"), indent=2)
 names = list(res)
+
+
+def label(n):
+    if "runs/" in n:
+        parts = Path(n).parts
+        return parts[parts.index("runs") + 1]
+    return Path(n).stem
+
+
 lines = [
-    "| Class | "
-    + " | ".join(
-        Path(n).parent.parent.name if "runs/" in n else Path(n).stem for n in names
-    )
-    + " |",
+    "| Class | " + " | ".join(label(n) for n in names) + " |",
     "|---|" + "---|" * len(names),
 ]
 lines.append(
