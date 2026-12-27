@@ -17,3 +17,5 @@ Track the ball, players and court lines from broadcast video with a tiny distill
 
 ### World model — [`world_model/lightroom/`](world_model/lightroom/)
 A playable "dream" of a 2D room: a VQ-VAE tokenizer plus a Genie-style transformer that predicts the next frame from your actions.
+
+Weights: [NeelContractor/lightroom-world-model](https://huggingface.co/NeelContractor/lightroom-world-model) · Run instructions: [`world_model/lightroom/README.md`](world_model/lightroom/README.md)

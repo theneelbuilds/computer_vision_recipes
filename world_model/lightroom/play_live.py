@@ -39,7 +39,7 @@ def np_to_surface(arr, size):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vqvae", default="runs/vqvae_ft/vqvae.pt")
-    ap.add_argument("--wm", default="runs/best/world_model_rope.pt")
+    ap.add_argument("--wm", default="runs/rope1/world_model.pt")
     ap.add_argument("--scale", type=float, default=0.75)
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--fullscreen", action="store_true")

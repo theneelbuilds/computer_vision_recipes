@@ -22,6 +22,60 @@ real room ──record──> frames + actions ──VQ-VAE──> 16x16 tokens 
 
 `dynamics.py` / `train_dynamics.py` are the first version (learned position embeddings, 4-frame context), kept for comparison.
 
+## Pretrained weights
+
+Final checkpoints are on Hugging Face: [`NeelContractor/lightroom-world-model`](https://huggingface.co/NeelContractor/lightroom-world-model)
+(`vqvae.pt` 11 MB + `world_model.pt` 39 MB, plus `world_model.onnx` / `decoder.onnx` for the browser demo).
+
+Install dependencies from the repo root with `uv sync` (or `pip install torch numpy pillow pygame-ce rotary-embedding-torch`).
+`ffmpeg` is only needed for recording MP4s.
+
+```bash
+cd world_model/lightroom
+
+# Download the released weights
+hf download NeelContractor/lightroom-world-model vqvae.pt world_model.pt --local-dir runs/release
+python play_live.py --vqvae runs/release/vqvae.pt --wm runs/release/world_model.pt
+python play_dream.py --vqvae runs/release/vqvae.pt --wm runs/release/world_model.pt
+```
+
+Or play from the Kaggle outputs. The unzipped `wm_final.zip` lives at
+`computer_vision_recipes/world_model/lightroom/runs/`; point the scripts at it with a symlink:
+
+```bash
+cd world_model/lightroom
+ln -sfn ../../computer_vision_recipes/world_model/lightroom/runs runs
+
+python play_live.py                       # defaults: runs/vqvae_ft/vqvae.pt + runs/rope1/world_model.pt
+python play_dream.py                      # real room vs. dream side by side
+python dream.py rollout --wm runs/rope1/world_model.pt --steps 200 --episodes 3
+python eval_decoding.py --wm runs/rope1/world_model.pt --scenes 12 --steps 60 --fast
+```
+
+12-scene held-out dream error (mean abs pixel error, 0-255; 1-pass argmax):
+
+| Dream steps | frozen last frame | world model |
+|---|---|---|
+| 1-10 | 15.9 | **6.5** |
+| 11-30 | 44.2 | **20.7** |
+| 31+ | 54.4 | **33.2** |
+
+Push the final artifacts (weights, ONNX export, preview, model card) to the Hub with:
+
+```bash
+HF_TOKEN=hf_xxx python push_to_hf.py --repo <user>/lightroom-world-model
+```
+
+`web/export_onnx.py` re-exports `web/world_model.onnx` + `web/decoder.onnx` + `web/rooms.json`
+from the local checkpoints. It expects the two final files at fixed names:
+
+```bash
+mkdir -p video_assets/checkpoints
+ln -sf "$PWD/runs/vqvae_ft/vqvae.pt" video_assets/checkpoints/vqvae_FINAL_16x16_K512.pt
+ln -sf "$PWD/runs/rope1/ckpts/wm_010000.pt" video_assets/checkpoints/world_model_FINAL_rope1_step10000_9.8M.pt
+python web/export_onnx.py
+```
+
 ## Quick start
 
 ```bash
@@ -37,9 +91,9 @@ python tokenize_frames.py --cache cache_long --vqvae runs/vqvae_ft/vqvae.pt
 python train_rope.py --cache cache_long --d 256 --layers 6 --batch 64 --steps 10000 --out runs/rope1
 # (the released model was warm-started from a first-version run with --init)
 
-# 4. play inside the dream
-python play_live.py --wm runs/rope1/ckpts/wm_010000.pt
-python play_dream.py --wm runs/rope1/ckpts/wm_010000.pt     # real room vs. dream, same key presses
+# 4. play inside the dream (defaults: runs/vqvae_ft/vqvae.pt, runs/rope1/world_model.pt)
+python play_live.py
+python play_dream.py     # real room vs. dream, same key presses
 ```
 
 `record_all.sh` runs recording in 8 parallel workers; `train_vq*.sh` / `train_wm*.sh` are the shell recipes used for the earlier runs.

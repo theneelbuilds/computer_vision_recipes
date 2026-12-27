@@ -39,7 +39,7 @@ def to_surface(img_uint8, size):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vqvae", default="runs/vqvae_ft/vqvae.pt")
-    ap.add_argument("--wm", default="runs/dyn_k4/best.pt")
+    ap.add_argument("--wm", default="runs/rope1/world_model.pt")
     ap.add_argument("--scale", type=int, default=8, help="64 px * scale per panel")
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--dream-only", action="store_true")

@@ -74,6 +74,11 @@ third_party/
 # ---------- results with local paths ----------
 pdf_parser/results/eval.json
 
+# local Kaggle output unzipped into the repo (weights, checkpoints, progress) + symlink into runs/
+computer_vision_recipes/
+world_model/lightroom/runs
+*.crdownload
+
 # world model video deliverables (media + checkpoints)
 video_assets/
 pdf_parser/voxel51_export_*/
@@ -98,6 +103,9 @@ meme_search/web/data/
 meme_search/web/models/
 meme_search/voxel51_*/
 meme_search/*.zip
+
+# ---------- pdf_parser generated artifacts (do not commit) ----------
+pdf_parser_demo/
 
 # one-off upload helpers / local notes (may contain tokens, don't commit)
 upload_*.py
