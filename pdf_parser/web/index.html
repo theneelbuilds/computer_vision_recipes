@@ -5,31 +5,168 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF layout parser · CV Projects</title>
 <meta name="description" content="Find the layout of a PDF page with a 3.7M-parameter detector, then turn the page into markdown. Runs in your browser.">
-<link rel="icon" href="/favicon.svg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📄</text></svg>">
 <link rel="stylesheet" href="/site.css">
 <style>
+  /* Self-contained fallback: works even if /site.css is not served. */
+  :root {
+    --bg: #0a0b0e;
+    --bg-elev: #111317;
+    --fg: #e8e9eb;
+    --dim: #888c96;
+    --line: #23262d;
+    --acc: #ffd600;
+    --acc-hover: #ffe64d;
+    --acc-dim: rgba(255, 214, 0, 0.15);
+    --card: #15181d;
+    --input-bg: #0d0f12;
+    --success: #4ade80;
+    --error: #f87171;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+    --shadow-hover: 0 8px 32px rgba(0,0,0,0.5);
+    --transition: 0.2s ease;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f8f9fa;
+      --bg-elev: #ffffff;
+      --fg: #1d1f23;
+      --dim: #6b6f78;
+      --line: #e1e4e8;
+      --acc: #eab308;
+      --acc-hover: #facc15;
+      --acc-dim: rgba(234, 179, 8, 0.15);
+      --card: #ffffff;
+      --input-bg: #ffffff;
+      --shadow: 0 4px 24px rgba(0,0,0,0.08);
+      --shadow-hover: 0 8px 32px rgba(0,0,0,0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--fg); min-height: 100vh; display: flex; flex-direction: column; }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img { max-width: 100%; height: auto; display: block; }
+
+  /* nav */
+  .top { background: var(--bg-elev); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 100; }
+  .top-in { max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .home { font-weight: 700; font-size: 1.1rem; color: var(--fg); }
+  .home:hover { text-decoration: none; color: var(--acc); }
+  .top-in a:not(.home):not(.ext) { color: var(--dim); font-size: 14px; padding: 6px 10px; border-radius: 6px; }
+  .top-in a:not(.home):not(.ext):hover { color: var(--fg); background: var(--acc-dim); text-decoration: none; }
+  .sp { flex: 1; }
+  .nav-sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+  .ext { color: var(--dim); font-size: 14px; }
+  .ext:hover { color: var(--acc); }
+
+  /* page */
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px; flex: 1; width: 100%; }
+  article { animation: fadeIn 0.4s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .hero { text-align: center; padding: 24px 0 32px; }
+  .hero h1 { margin: 0 0 12px; font-size: clamp(2rem, 5vw, 3rem); font-weight: 800;
+             background: linear-gradient(135deg, var(--fg) 0%, var(--acc) 100%);
+             -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .lede { margin: 0 auto 8px; max-width: 660px; color: var(--dim); font-size: 1.1rem; }
+  .status-line { margin: 0; color: var(--dim); font-size: 13px; font-family: var(--mono); }
+
+  /* prose */
+  .prose { max-width: 800px; margin: 40px auto; line-height: 1.7; }
+  .prose h2 { font-size: 1.5rem; font-weight: 700; margin: 32px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .prose h3 { font-size: 1.1rem; font-weight: 600; margin: 24px 0 12px; }
+  .prose p { color: var(--dim); margin: 0 0 16px; }
+  .prose a { color: var(--acc); }
+  .prose code { font-family: var(--mono); font-size: 0.9em; background: var(--acc-dim); color: var(--fg); padding: 1px 5px; border-radius: 4px; }
+  .steps { padding-left: 20px; margin: 16px 0; }
+  .steps li { margin: 10px 0; color: var(--fg); }
+  .steps li b { color: var(--acc); }
+  .wide { margin: 24px -20px; }
+  .shot { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); }
+  figcaption { color: var(--dim); font-size: 13px; text-align: center; margin-top: 8px; }
+  .diagram { width: 100%; max-width: 980px; height: auto; display: block; margin: 0 auto; }
+  .diagram text { fill: var(--fg); font: 13px system-ui, sans-serif; }
+  .diagram .sm { font: 11px system-ui, sans-serif; fill: var(--dim); }
+  .arr { fill: none; stroke: var(--dim); stroke-width: 2; marker-end: url(#ah); }
+  .grp { fill: none; stroke: var(--line); stroke-width: 1; }
+  .box { fill: var(--card); stroke: var(--line); }
+  .box.data { fill: var(--acc-dim); stroke: var(--acc); }
+  .box.model { fill: #1e293b; stroke: #334155; }
+  .box.out { fill: #0f172a; stroke: var(--acc); }
+  @media (prefers-color-scheme: light) {
+    .box.model { fill: #e2e8f0; stroke: #94a3b8; }
+    .box.out { fill: #f1f5f9; stroke: var(--acc); }
+  }
+  .sm { font: 11px system-ui, sans-serif; fill: var(--dim); }
+
   /* demo */
-  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
-  .bar button, .bar label.btn { padding: 8px 14px; border: 0; border-radius: 8px; background: var(--acc2); color: #000; font: 600 14px system-ui, sans-serif; cursor: pointer; }
-  .bar button.ghost { background: #2c303a; color: var(--fg); }
-  .bar button:disabled { opacity: .5; cursor: default; }
+  .demo { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; margin-bottom: 40px; }
+  .demo-title { margin: 0 0 6px; font-size: 1.3rem; font-weight: 700; }
+  .sub { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .controls button, .controls label.btn { padding: 8px 14px; border: 0; border-radius: var(--radius-sm); background: var(--acc); color: #000;
+    font: 600 14px system-ui, sans-serif; cursor: pointer; transition: background var(--transition), transform 0.1s; }
+  .controls button:hover:not(:disabled), .controls label.btn:hover { background: var(--acc-hover); }
+  .controls button:active:not(:disabled), .controls label.btn:active { transform: scale(0.98); }
+  .controls button.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  .controls button.ghost:hover:not(:disabled) { background: var(--acc-dim); border-color: var(--acc); color: var(--acc); }
+  .controls button:disabled { opacity: 0.5; cursor: not-allowed; }
   input[type=file] { display: none; }
-  #status { color: var(--dim); min-height: 1.4em; margin: 4px 0 14px; font-size: 14px; }
+  .thr { color: var(--dim); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .thr input[type=range] { accent-color: var(--acc); }
+  .thr b { color: var(--fg); font-family: var(--mono); font-weight: 600; }
+
+  /* loading UI (see app.js: #loader, .spin, #status, #bar) */
+  .loader { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 0 22px; }
+  .loader.done { display: none; }
+  .spin { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .lt { width: 100%; max-width: 420px; }
+  #status { color: var(--dim); min-height: 1.4em; margin: 4px 0 10px; font-size: 14px; text-align: center; }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: var(--acc); border-radius: 2px; transition: width 0.3s ease; }
+  .bar i.det { transition: width 0.1s linear; }
+
+  /* result panes */
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-  .pane { background: #101216; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
-  #page { width: 100%; height: auto; display: block; background: #fff; border-radius: 6px; }
-  #md { white-space: pre-wrap; word-wrap: break-word; margin: 0; font: 13px/1.5 var(--mono); max-height: 80vh; overflow: auto; color: var(--text); }
-  .legend span { display: inline-block; margin: 6px 10px 0 0; font-size: 12px; color: var(--dim); }
-  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; }
-  .thr { color: var(--dim); font-size: 13px; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-width: 0; }
+  #page { width: 100%; height: auto; display: block; background: #fff; border-radius: var(--radius-sm); }
+  #md { white-space: pre-wrap; word-wrap: break-word; margin: 0; font: 13px/1.55 var(--mono); max-height: 80vh; overflow: auto; color: var(--fg); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+  .legend span { display: inline-flex; align-items: center; font-size: 12px; color: var(--dim); }
+  .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+
+  /* papers */
+  .papers { list-style: none; padding: 0; margin: 0; }
+  .papers li { margin: 12px 0; color: var(--fg); }
+  .papers .why { color: var(--dim); font-size: 13px; margin-left: 6px; }
+
+  /* footer */
+  footer { background: var(--bg-elev); border-top: 1px solid var(--line); padding: 20px 0; margin-top: 40px; }
+  footer .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; color: var(--dim); font-size: 13px; }
+  footer a { color: var(--dim); }
+  footer a:hover { color: var(--acc); }
+
   @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .top-in { gap: 10px; padding: 12px 16px; }
+    .hide-sm { display: none; }
+    .demo { padding: 20px 16px; }
+    .hero { padding: 16px 0 24px; }
+    .wrap { padding: 20px 16px; }
+    .wide { margin: 24px 0; }
+  }
 </style>
 </head>
 <body>
 <nav class="top"><div class="top-in">
   <a class="home" href="/">CV Projects</a><span class="sp"></span>
   <a href="#demo">Demo</a><a href="#how">How it works</a><a class="hide-sm" href="#papers">Papers</a>
-  <span class="nav-sep"></span><a class="ext" href="https://github.com/avbiswas/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a><a class="ext" href="https://www.youtube.com/@avb_fj" target="_blank" rel="noopener">YouTube</a>
+  <span class="nav-sep"></span><a class="ext" href="https://github.com/theneelbuilds/computer_vision_recipes" target="_blank" rel="noopener">GitHub</a>
 </div></nav>
 
 <main class="wrap">
@@ -44,13 +181,13 @@
 <section class="demo" id="demo">
   <h2 class="demo-title">Try it</h2>
   <p class="sub">Open a PDF or use the sample. The model downloads once (8 MB). The PDF stays on your computer.</p>
-  <div class="bar">
+  <div class="controls">
     <label class="btn" for="file">Open PDF</label><input type="file" id="file" accept="application/pdf">
     <button class="ghost" id="sample">Try a sample</button>
     <button class="ghost" id="prev" disabled>◀</button>
     <span id="pageinfo" class="thr"></span>
     <button class="ghost" id="next" disabled>▶</button>
-    <span class="thr">confidence <input type="range" id="thr" min="0.2" max="0.9" step="0.05" value="0.5"> <b id="thrv">0.50</b></span>
+    <span class="thr">confidence <input type="range" id="thr" min="0.2" max="0.9" step="0.05" value="0.35"> <b id="thrv">0.35</b></span>
     <button class="ghost" id="copy" disabled>Copy markdown</button>
   </div>
   <div class="loader" id="loader"><div class="spin"></div><div class="lt"><div id="status">Loading model…</div><div class="bar"><i id="bar"></i></div></div></div>
@@ -161,14 +298,16 @@
   <li>Each decoder layer makes the distribution sharper, so the edges become accurate layer by layer. This is important for thin regions such as page footers.</li>
   <li>During training, the last layer teaches the earlier layers its distributions (self-distillation, GO-LSD). This costs nothing at run time.</li>
 </ol>
-<p>We fine-tuned the COCO weights for 3 epochs on a DocLayNet subset (8.7k pages, 16.6k samples with hard classes oversampled 3×). In fp16 the model is 8 MB, and onnxruntime-web runs it on WebGPU (about 40–130 ms per page) or on the CPU. This is a demo checkpoint: the repo's full detector is a YOLO11s fine-tune at 0.649 mAP50-95 on the 2,500-page test split.</p>
+<p>We fine-tuned the COCO weights for 10 epochs total (3 + 7 more) on a DocLayNet subset (8.7k pages, 16.6k samples with hard classes oversampled 3×). In fp16 the model is 8 MB, and onnxruntime-web runs it on WebGPU (about 40–130 ms per page) or on the CPU. On the 2,500-page test split it reaches 0.463 mAP50-95 / 0.625 mAP50. This is still a demo checkpoint: the repo's full detector is a YOLO11s fine-tune at 0.649 mAP50-95.</p>
 <h3>Examples</h3>
 </div>
-<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/two_column.webp" alt="Two-column paper: the page is read left column first, then right. The title, authors and section headers become markdown headings." loading="lazy"><figcaption>Two-column paper: the page is read left column first, then right. The title, authors and section headers become markdown headings.</figcaption></figure>
+<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/two_column.webp" alt="Two-column paper before and after: original page, detected layout boxes, naive text dump with interleaved columns, and our markdown reading left column first." loading="lazy"><figcaption>Two-column paper: original page, detected layout, naive text dump, and our markdown (read left column first, then right; title and section headers become headings).</figcaption></figure>
 
-<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/table.webp" alt="A page with a table: the table and its caption are separate regions. The table comes out as plain text (no cell structure yet)." loading="lazy"><figcaption>A page with a table: the table and its caption are separate regions. The table comes out as plain text (no cell structure yet).</figcaption></figure>
+<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/table.webp" alt="Merged-cell table page before and after: naive extraction dumps table cells one per line, ours produces a markdown table." loading="lazy"><figcaption>Table page: naive extraction flattens the cells one per line; ours detects the table as one region and emits a markdown table.</figcaption></figure>
 
-<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/figure.webp" alt="A page with a figure: the figure becomes a [figure] placeholder and its caption stays next to it." loading="lazy"><figcaption>A page with a figure: the figure becomes a [figure] placeholder and its caption stays next to it.</figcaption></figure>
+<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/figure.webp" alt="Two-column page with tables and a figure: naive dump lists cells, ours emits a markdown table and keeps the caption next to it." loading="lazy"><figcaption>Two-column page with tables and a figure: captions stay next to their regions and tables become markdown.</figcaption></figure>
+
+<figure class="wide"><img class="shot" src="/r2/pdf-parser/media/scanned.webp" alt="Scanned page with no text layer: naive extraction returns nothing, ours still detects the layout and reads the text from the rendered image." loading="lazy"><figcaption>Scanned page (no text layer): naive extraction returns nothing; ours still finds the regions. (OCR of the page image is done by the Python pipeline with Granite-Docling; this browser demo only reads the PDF text layer.)</figcaption></figure>
 
 <div class="prose">
 <h2 id="papers">Papers and links</h2>

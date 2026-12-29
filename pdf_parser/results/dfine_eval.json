@@ -1,21 +1,21 @@
 {
-  "weights": "runs/dfine_nano/final",
+  "weights": "runs/dfine_nano_more/final",
   "split": "test",
   "images": 2500,
-  "mAP50-95": 0.3736,
-  "mAP50": 0.5198,
-  "mAP75": 0.4033,
+  "mAP50-95": 0.4628,
+  "mAP50": 0.6252,
+  "mAP75": 0.499,
   "per_class_mAP50-95": {
-    "Caption": 0.1995,
-    "Footnote": 0.0649,
-    "Formula": 0.2946,
-    "List-item": 0.3016,
-    "Page-footer": 0.5926,
-    "Page-header": 0.5041,
-    "Picture": 0.3411,
-    "Section-header": 0.4365,
-    "Table": 0.5765,
-    "Text": 0.6491,
-    "Title": 0.1496
+    "Caption": 0.2811,
+    "Footnote": 0.1895,
+    "Formula": 0.399,
+    "List-item": 0.4446,
+    "Page-footer": 0.5889,
+    "Page-header": 0.577,
+    "Picture": 0.4153,
+    "Section-header": 0.4958,
+    "Table": 0.6594,
+    "Text": 0.7034,
+    "Title": 0.3366
   }
 }
